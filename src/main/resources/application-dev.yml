@@ -1,0 +1,26 @@
+# Local development profile (active by default, see spring.profiles.default).
+
+spring:
+  config:
+    # Load local secrets from a gitignored .env file in the working directory,
+    # similar to dotenv in Node.js. Real environment variables still take precedence.
+    import: optional:file:.env[.properties]
+
+  jpa:
+    hibernate:
+      # Convenient while learning; replaced by explicit schema management before production.
+      ddl-auto: update
+    properties:
+      hibernate:
+        format_sql: true
+
+management:
+  endpoint:
+    health:
+      show-details: always
+
+logging:
+  level:
+    com.talentOS.talentos: debug
+    # Log SQL through the logging system instead of spring.jpa.show-sql (stdout).
+    org.hibernate.SQL: debug

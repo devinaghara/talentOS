@@ -1,0 +1,20 @@
+# Production profile. Activate with SPRING_PROFILES_ACTIVE=prod.
+# DB_URL, DB_USERNAME and DB_PASSWORD must be provided as environment variables.
+
+spring:
+  jpa:
+    hibernate:
+      # Hibernate must never modify the production schema.
+      # Open decision: how the prod schema gets created (migrations) is revisited before the Docker/deploy phase.
+      ddl-auto: validate
+
+# API docs reveal the full API surface; not served publicly in production.
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  level:
+    root: info

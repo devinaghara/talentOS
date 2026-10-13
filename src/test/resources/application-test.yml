@@ -1,0 +1,20 @@
+# Test profile for integration tests (@ActiveProfiles("test")).
+# Uses a separate local database so tests never touch development data.
+# Do NOT name a file plain "application.yml" in src/test/resources: it would shadow the main one.
+
+spring:
+  config:
+    # Same local credentials as dev (gitignored .env); real environment variables still win.
+    import: optional:file:.env[.properties]
+
+  datasource:
+    url: ${DB_TEST_URL:jdbc:postgresql://localhost:5432/talentos_test}
+
+  jpa:
+    hibernate:
+      # Fresh schema for every test context, dropped when it closes.
+      ddl-auto: create-drop
+
+logging:
+  level:
+    org.hibernate.SQL: debug

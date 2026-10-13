@@ -1,0 +1,50 @@
+# Shared configuration for every environment.
+# Rules: no secrets here, ever. Environment-specific values live in application-<profile>.yml
+# and secrets come from environment variables.
+
+spring:
+  application:
+    name: talentos
+
+  # Used only when no profile is explicitly activated (local development).
+  # Production must set SPRING_PROFILES_ACTIVE=prod explicitly.
+  profiles:
+    default: dev
+
+  datasource:
+    # No fallback for credentials: if they are missing, startup fails fast
+    # instead of silently connecting with a hardcoded value.
+    url: ${DB_URL}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+
+  jpa:
+    # Disable Open Session In View: DB access must happen inside the service layer,
+    # not lazily while the response is being serialized.
+    open-in-view: false
+    hibernate:
+      # Schema strategy per profile: dev=update, test=create-drop, prod=validate.
+      ddl-auto: validate
+    properties:
+      hibernate:
+        # Store and read timestamps in UTC regardless of the server/JVM time zone.
+        jdbc:
+          time_zone: UTC
+
+  web:
+    error:
+      # Never leak internal details to API clients.
+      # (Spring Boot 4 name; Boot 3 used server.error.*)
+      include-stacktrace: never
+      include-message: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: never
+      probes:
+        enabled: true
