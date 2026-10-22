@@ -1,0 +1,801 @@
+{
+  "info": {
+    "name": "TalentOS - Milestone 2 (Organizations)",
+    "description": "Run the folders in order with the Collection Runner: 1 Happy path creates the data that 2 Error cases uses.\n\nChange the baseUrl collection variable if the app is not on http://localhost:8080.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "0. Health",
+      "item": [
+        {
+          "name": "Health check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/health"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"API and database are UP\", () => {",
+                  "    const b = pm.response.json();",
+                  "    pm.expect(b.status).to.eql(\"UP\");",
+                  "    pm.expect(b.database).to.eql(\"UP\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "1. Happy path",
+      "item": [
+        {
+          "name": "1. Create organization (auto slug)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/organizations",
+            "description": "Slug is omitted, so the server generates it from the name. runId keeps names unique across runs, because a slug stays reserved even after soft delete.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Acme Corp {{runId}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Unique suffix per run: slugs stay reserved after soft delete, so fixed names would 409 on the 2nd run.",
+                  "pm.collectionVariables.set(\"runId\", Date.now().toString());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"Location header points to the new organization\", () => {",
+                  "    pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/organizations/\" + b.id);",
+                  "});",
+                  "pm.test(\"Slug generated from name, status ACTIVE\", () => {",
+                  "    pm.expect(b.slug).to.eql(\"acme-corp-\" + pm.collectionVariables.get(\"runId\"));",
+                  "    pm.expect(b.status).to.eql(\"ACTIVE\");",
+                  "});",
+                  "pm.collectionVariables.set(\"orgId\", b.id);",
+                  "pm.collectionVariables.set(\"orgSlug\", b.slug);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Create organization (explicit slug)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/organizations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Globex\",\n  \"slug\": \"globex-{{runId}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"Uses the slug we sent\", () => pm.expect(b.slug).to.eql(\"globex-\" + pm.collectionVariables.get(\"runId\")));",
+                  "pm.collectionVariables.set(\"otherOrgId\", b.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Get organization by id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/organizations/{{orgId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Returns the same organization\", () => pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get(\"orgId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. List organizations (paged, sorted by name)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/organizations?page=0&size=10&sort=name,asc"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"PageResponse shape\", () => {",
+                  "    pm.expect(b).to.have.all.keys(\"content\", \"page\", \"size\", \"totalElements\", \"totalPages\");",
+                  "    pm.expect(b.page).to.eql(0);",
+                  "    pm.expect(b.size).to.eql(10);",
+                  "});",
+                  "pm.test(\"At most 10 items, none DELETED\", () => {",
+                  "    pm.expect(b.content.length).to.be.at.most(10);",
+                  "    b.content.forEach(o => pm.expect(o.status).to.not.eql(\"DELETED\"));",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5. Rename organization",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/organizations/{{orgId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Acme Corporation {{runId}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"Name changed, slug unchanged\", () => {",
+                  "    pm.expect(b.name).to.eql(\"Acme Corporation \" + pm.collectionVariables.get(\"runId\"));",
+                  "    pm.expect(b.slug).to.eql(pm.collectionVariables.get(\"orgSlug\"));",
+                  "});",
+                  "pm.test(\"updatedAt moved past createdAt\", () => pm.expect(Date.parse(b.updatedAt)).to.be.above(Date.parse(b.createdAt)));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6. Suspend organization",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/organizations/{{orgId}}/suspend"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Status SUSPENDED\", () => pm.expect(pm.response.json().status).to.eql(\"SUSPENDED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7. List only SUSPENDED",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/organizations?status=SUSPENDED&size=100"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const b = pm.response.json();",
+                  "pm.test(\"Every item is SUSPENDED\", () => b.content.forEach(o => pm.expect(o.status).to.eql(\"SUSPENDED\")));",
+                  "pm.test(\"Contains our organization\", () => pm.expect(b.content.map(o => o.id)).to.include(pm.collectionVariables.get(\"orgId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "8. Activate organization",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/organizations/{{orgId}}/activate"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Status ACTIVE\", () => pm.expect(pm.response.json().status).to.eql(\"ACTIVE\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9. Delete organization (soft delete)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/organizations/{{orgId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10. Get after delete returns 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/organizations/{{orgId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 RESOURCE_NOT_FOUND\", () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"RESOURCE_NOT_FOUND\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "2. Error cases",
+      "item": [
+        {
+          "name": "E1. Create with empty body",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/organizations",
+            "body": {
+              "mode": "raw",
+              "raw": "{}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 VALIDATION_ERROR\", () => {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"VALIDATION_ERROR\");",
+                  "});",
+                  "pm.test(\"Reports the name field\", () => pm.expect(pm.response.json().errors.map(e => e.field)).to.include(\"name\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E2. Create with invalid slug",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/organizations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"X\",\n  \"slug\": \"Bad Slug!\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 VALIDATION_ERROR\", () => {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"VALIDATION_ERROR\");",
+                  "});",
+                  "pm.test(\"Reports the slug field\", () => pm.expect(pm.response.json().errors.map(e => e.field)).to.include(\"slug\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E3. Create with a name that yields no slug",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/organizations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"!!!\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 BAD_REQUEST\", () => {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"BAD_REQUEST\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E4. Reuse a deleted organization's slug",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/organizations",
+            "description": "Run after the happy path: its organization was soft-deleted, but the slug stays reserved.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Acme Corp {{runId}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"409 CONFLICT\", () => {",
+                  "    pm.response.to.have.status(409);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"CONFLICT\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E5. Malformed JSON",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/organizations",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"name\":"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 MALFORMED_REQUEST\", () => {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"MALFORMED_REQUEST\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E6. Wrong content type",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "text/plain"
+              }
+            ],
+            "url": "{{baseUrl}}/organizations",
+            "body": {
+              "mode": "raw",
+              "raw": "hi"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"415 UNSUPPORTED_MEDIA_TYPE\", () => {",
+                  "    pm.response.to.have.status(415);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"UNSUPPORTED_MEDIA_TYPE\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E7. Id is not a UUID",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/organizations/not-a-uuid"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 INVALID_PARAMETER\", () => {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"INVALID_PARAMETER\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E8. Unknown id",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/organizations/00000000-0000-7000-8000-000000000000"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 RESOURCE_NOT_FOUND\", () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"RESOURCE_NOT_FOUND\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E9a. Suspend Globex (setup)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/organizations/{{otherOrgId}}/suspend"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E9b. Suspend it again",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/organizations/{{otherOrgId}}/suspend"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"422 BUSINESS_RULE_VIOLATION\", () => {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"BUSINESS_RULE_VIOLATION\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E10a. Activate Globex (setup)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/organizations/{{otherOrgId}}/activate"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E10b. Activate it again",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/organizations/{{otherOrgId}}/activate"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"422 BUSINESS_RULE_VIOLATION\", () => {",
+                  "    pm.response.to.have.status(422);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"BUSINESS_RULE_VIOLATION\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E11. Sort by a non-whitelisted field",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/organizations?sort=version"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 INVALID_PARAMETER\", () => {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"INVALID_PARAMETER\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E12. Filter by status DELETED",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/organizations?status=DELETED"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 INVALID_PARAMETER\", () => {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"INVALID_PARAMETER\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E13. Filter by an unknown status",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/organizations?status=FOO"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 INVALID_PARAMETER\", () => {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"INVALID_PARAMETER\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E14. Page size above the cap",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/organizations?size=5000"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Size capped at 100\", () => pm.expect(pm.response.json().size).to.eql(100));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E15. Unsupported method (PATCH)",
+          "request": {
+            "method": "PATCH",
+            "header": [],
+            "url": "{{baseUrl}}/organizations/{{otherOrgId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"405 METHOD_NOT_ALLOWED\", () => {",
+                  "    pm.response.to.have.status(405);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"METHOD_NOT_ALLOWED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "E16. Unknown endpoint",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/nope"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"404 ENDPOINT_NOT_FOUND\", () => {",
+                  "    pm.response.to.have.status(404);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"ENDPOINT_NOT_FOUND\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "event": [
+    {
+      "listen": "test",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Runs after EVERY request: all errors must use the ApiErrorResponse shape and leak nothing internal.",
+          "if (pm.response.code >= 400) {",
+          "    pm.test(\"Error body has the ApiErrorResponse shape\", () => {",
+          "        pm.expect(pm.response.json()).to.have.all.keys(\"timestamp\", \"status\", \"code\", \"message\", \"path\", \"errors\");",
+          "    });",
+          "    pm.test(\"Error body leaks no internals\", () => {",
+          "        const text = pm.response.text();",
+          "        [\"Exception\", \"at com.\", \"org.hibernate\", \"SQL\"].forEach(s => pm.expect(text).to.not.include(s));",
+          "    });",
+          "}"
+        ]
+      }
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8080/api/v1"
+    },
+    {
+      "key": "runId",
+      "value": ""
+    },
+    {
+      "key": "orgId",
+      "value": ""
+    },
+    {
+      "key": "orgSlug",
+      "value": ""
+    },
+    {
+      "key": "otherOrgId",
+      "value": ""
+    }
+  ]
+}

@@ -1,0 +1,148 @@
+package com.talentOS.talentos.organization.service;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.util.Set;
+import java.util.UUID;
+
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import com.talentOS.talentos.common.exception.ApiException;
+import com.talentOS.talentos.common.exception.ConflictException;
+import com.talentOS.talentos.common.exception.ErrorCode;
+import com.talentOS.talentos.common.exception.ResourceNotFoundException;
+import com.talentOS.talentos.common.response.PageResponse;
+import com.talentOS.talentos.organization.dto.CreateOrganizationRequest;
+import com.talentOS.talentos.organization.dto.OrganizationResponse;
+import com.talentOS.talentos.organization.dto.OrganizationSlugs;
+import com.talentOS.talentos.organization.dto.UpdateOrganizationRequest;
+import com.talentOS.talentos.organization.entity.Organization;
+import com.talentOS.talentos.organization.entity.OrganizationStatus;
+import com.talentOS.talentos.organization.mapper.OrganizationMapper;
+import com.talentOS.talentos.organization.repository.OrganizationRepository;
+
+/**
+ * Organization use cases. Read-only transactions by default; methods that write opt in with @Transactional.
+ * Soft-deleted organizations are invisible to every operation (they behave as 404).
+ */
+@Service
+@Transactional(readOnly = true)
+public class OrganizationService {
+
+    private static final Set<String> SORTABLE_FIELDS = Set.of("name", "slug", "status", "createdAt", "updatedAt");
+
+    private final OrganizationRepository organizationRepository;
+    private final Clock clock;
+
+    public OrganizationService(OrganizationRepository organizationRepository, Clock clock) {
+        this.organizationRepository = organizationRepository;
+        this.clock = clock;
+    }
+
+    @Transactional
+    public OrganizationResponse create(CreateOrganizationRequest request) {
+        String name = request.name().strip();
+        String slug = resolveSlug(request.slug(), name);
+
+        // Fast, friendly check. Not sufficient alone: two concurrent requests can both pass it.
+        if (organizationRepository.existsBySlug(slug)) {
+            throw slugTaken(slug);
+        }
+        try {
+            // saveAndFlush sends the INSERT now, so a unique-constraint violation surfaces here, not at commit.
+            Organization saved = organizationRepository.saveAndFlush(new Organization(name, slug));
+            return OrganizationMapper.toResponse(saved);
+        } catch (DataIntegrityViolationException ex) {
+            // The database unique constraint is the real guarantee (handles the race above).
+            throw slugTaken(slug);
+        }
+    }
+
+    public OrganizationResponse get(UUID id) {
+        return OrganizationMapper.toResponse(findVisible(id));
+    }
+
+    public PageResponse<OrganizationResponse> list(OrganizationStatus status, Pageable pageable) {
+        validateSort(pageable.getSort());
+        if (status == OrganizationStatus.DELETED) {
+            throw new ApiException(ErrorCode.INVALID_PARAMETER, "Filtering by status DELETED is not supported");
+        }
+
+        Page<Organization> page = status == null
+                ? organizationRepository.findAllByStatusNot(OrganizationStatus.DELETED, pageable)
+                : organizationRepository.findAllByStatus(status, pageable);
+
+        return PageResponse.from(page.map(OrganizationMapper::toResponse));
+    }
+
+    @Transactional
+    public OrganizationResponse update(UUID id, UpdateOrganizationRequest request) {
+        Organization organization = findVisible(id);
+        organization.rename(request.name().strip());
+        return flushAndMap(organization);
+    }
+
+    @Transactional
+    public OrganizationResponse suspend(UUID id) {
+        Organization organization = findVisible(id);
+        organization.suspend();
+        return flushAndMap(organization);
+    }
+
+    @Transactional
+    public OrganizationResponse activate(UUID id) {
+        Organization organization = findVisible(id);
+        organization.activate();
+        return flushAndMap(organization);
+    }
+
+    @Transactional
+    public void delete(UUID id) {
+        Organization organization = findVisible(id);
+        organization.markDeleted(Instant.now(clock));
+    }
+
+    // ---- helpers --------------------------------------------------------------------------
+
+    private Organization findVisible(UUID id) {
+        return organizationRepository.findByIdAndStatusNot(id, OrganizationStatus.DELETED)
+                .orElseThrow(() -> new ResourceNotFoundException("Organization", id));
+    }
+
+    /**
+     * No save() call is needed: the entity is "managed", so Hibernate detects the change (dirty checking)
+     * and issues the UPDATE on flush. We flush explicitly so @LastModifiedDate and @Version are already
+     * updated in the response we return (otherwise they would only change at commit, after mapping).
+     */
+    private OrganizationResponse flushAndMap(Organization organization) {
+        organizationRepository.flush();
+        return OrganizationMapper.toResponse(organization);
+    }
+
+    private static String resolveSlug(String requestedSlug, String name) {
+        if (requestedSlug != null && !requestedSlug.isBlank()) {
+            return requestedSlug;
+        }
+        return OrganizationSlugs.fromName(name)
+                .orElseThrow(() -> new ApiException(ErrorCode.BAD_REQUEST,
+                        "Cannot generate a slug from this name. Please provide a slug."));
+    }
+
+    private static void validateSort(Sort sort) {
+        for (Sort.Order order : sort) {
+            if (!SORTABLE_FIELDS.contains(order.getProperty())) {
+                throw new ApiException(ErrorCode.INVALID_PARAMETER,
+                        "Cannot sort by '%s'. Allowed: %s".formatted(order.getProperty(), String.join(", ", SORTABLE_FIELDS.stream().sorted().toList())));
+            }
+        }
+    }
+
+    private static ConflictException slugTaken(String slug) {
+        return new ConflictException("Organization slug '%s' is already taken".formatted(slug));
+    }
+}

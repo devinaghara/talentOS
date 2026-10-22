@@ -11,10 +11,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.TypeMismatchException;
+import org.springframework.data.core.PropertyReferenceException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -52,6 +54,33 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity
                 .status(code.httpStatus())
                 .body(body(code.httpStatus().value(), code, ex.getMessage(), request.getRequestURI(), List.of()));
+    }
+
+    // ---- Persistence exceptions with a meaningful client-facing status ---------------------
+
+    /** Someone else updated the same row first (@Version mismatch). The client should reload and retry. */
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<ApiErrorResponse> handleOptimisticLock(ObjectOptimisticLockingFailureException ex,
+                                                                 HttpServletRequest request) {
+        log.debug("Optimistic lock conflict on {} {}", request.getMethod(), request.getRequestURI());
+        ErrorCode code = ErrorCode.CONFLICT;
+        return ResponseEntity
+                .status(code.httpStatus())
+                .body(body(code.httpStatus().value(), code,
+                        "The resource was modified by another request. Reload it and try again.",
+                        request.getRequestURI(), List.of()));
+    }
+
+    /** Safety net for ?sort=unknownField reaching Spring Data (services should whitelist sort fields). */
+    @ExceptionHandler(PropertyReferenceException.class)
+    public ResponseEntity<ApiErrorResponse> handleUnknownProperty(PropertyReferenceException ex,
+                                                                  HttpServletRequest request) {
+        ErrorCode code = ErrorCode.INVALID_PARAMETER;
+        return ResponseEntity
+                .status(code.httpStatus())
+                .body(body(code.httpStatus().value(), code,
+                        "Unknown property '%s'".formatted(ex.getPropertyName()),
+                        request.getRequestURI(), List.of()));
     }
 
     // ---- Last line of defense: anything we did not anticipate -----------------------------
