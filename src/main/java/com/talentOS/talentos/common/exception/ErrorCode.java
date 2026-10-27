@@ -14,6 +14,8 @@ public enum ErrorCode {
     MALFORMED_REQUEST(HttpStatus.BAD_REQUEST, "Malformed request body"),
     INVALID_PARAMETER(HttpStatus.BAD_REQUEST, "Invalid request parameter"),
     BAD_REQUEST(HttpStatus.BAD_REQUEST, "Bad request"),
+    UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "Authentication required"),
+    FORBIDDEN(HttpStatus.FORBIDDEN, "You do not have permission to perform this action"),
     RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "Resource not found"),
     ENDPOINT_NOT_FOUND(HttpStatus.NOT_FOUND, "Endpoint not found"),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "HTTP method not supported for this endpoint"),
@@ -45,6 +47,8 @@ public enum ErrorCode {
     public static ErrorCode fromStatus(HttpStatusCode status) {
         return switch (status.value()) {
             case 400 -> BAD_REQUEST;
+            case 401 -> UNAUTHORIZED;
+            case 403 -> FORBIDDEN;
             case 404 -> ENDPOINT_NOT_FOUND;
             case 405 -> METHOD_NOT_ALLOWED;
             case 406 -> NOT_ACCEPTABLE;

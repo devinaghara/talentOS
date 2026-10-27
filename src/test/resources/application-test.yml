@@ -15,6 +15,12 @@ spring:
       # Fresh schema for every test context, dropped when it closes.
       ddl-auto: create-drop
 
+talentos:
+  security:
+    jwt:
+      # Fixed, publicly known key for tests ONLY (base64 of 32+ bytes). Never valid outside tests.
+      secret: dGVzdC1vbmx5LWp3dC1zZWNyZXQta2V5LWZvci10YWxlbnRvcy1pbnRlZ3JhdGlvbi10ZXN0cw==
+
 logging:
   level:
     org.hibernate.SQL: debug

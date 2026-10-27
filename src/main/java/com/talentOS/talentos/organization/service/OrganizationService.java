@@ -46,8 +46,19 @@ public class OrganizationService {
 
     @Transactional
     public OrganizationResponse create(CreateOrganizationRequest request) {
-        String name = request.name().strip();
-        String slug = resolveSlug(request.slug(), name);
+        // Self-invocation: createOrganization's own @Transactional is bypassed here (no proxy in between),
+        // which is fine because this method already runs in a transaction.
+        return OrganizationMapper.toResponse(createOrganization(request.name(), request.slug()));
+    }
+
+    /**
+     * Returns the entity for other modules (registration) that need it inside THEIR transaction.
+     * Propagation REQUIRED (default): joins the caller's transaction if one exists.
+     */
+    @Transactional
+    public Organization createOrganization(String rawName, String requestedSlug) {
+        String name = rawName.strip();
+        String slug = resolveSlug(requestedSlug, name);
 
         // Fast, friendly check. Not sufficient alone: two concurrent requests can both pass it.
         if (organizationRepository.existsBySlug(slug)) {
@@ -55,8 +66,7 @@ public class OrganizationService {
         }
         try {
             // saveAndFlush sends the INSERT now, so a unique-constraint violation surfaces here, not at commit.
-            Organization saved = organizationRepository.saveAndFlush(new Organization(name, slug));
-            return OrganizationMapper.toResponse(saved);
+            return organizationRepository.saveAndFlush(new Organization(name, slug));
         } catch (DataIntegrityViolationException ex) {
             // The database unique constraint is the real guarantee (handles the race above).
             throw slugTaken(slug);

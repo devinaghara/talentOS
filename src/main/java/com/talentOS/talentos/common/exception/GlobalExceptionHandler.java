@@ -17,6 +17,9 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -54,6 +57,32 @@ public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
         return ResponseEntity
                 .status(code.httpStatus())
                 .body(body(code.httpStatus().value(), code, ex.getMessage(), request.getRequestURI(), List.of()));
+    }
+
+    // ---- Security (also reached from the filter chain via SecurityErrorHandler) -----------
+
+    /** No token, malformed/expired/forged token. Never says which, to avoid helping attackers. */
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ApiErrorResponse> handleAuthentication(AuthenticationException ex, HttpServletRequest request) {
+        String message = ex instanceof OAuth2AuthenticationException
+                ? "Invalid or expired access token"
+                : ErrorCode.UNAUTHORIZED.defaultMessage();
+        log.debug("Authentication failed on {} {}: {}", request.getMethod(), request.getRequestURI(), ex.getClass().getSimpleName());
+        ErrorCode code = ErrorCode.UNAUTHORIZED;
+        return ResponseEntity
+                .status(code.httpStatus())
+                .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
+                .body(body(code.httpStatus().value(), code, message, request.getRequestURI(), List.of()));
+    }
+
+    /** Authenticated, but the role is not allowed to do this. */
+    @ExceptionHandler(AccessDeniedException.class)
+    public ResponseEntity<ApiErrorResponse> handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
+        log.debug("Access denied on {} {}", request.getMethod(), request.getRequestURI());
+        ErrorCode code = ErrorCode.FORBIDDEN;
+        return ResponseEntity
+                .status(code.httpStatus())
+                .body(body(code.httpStatus().value(), code, code.defaultMessage(), request.getRequestURI(), List.of()));
     }
 
     // ---- Persistence exceptions with a meaningful client-facing status ---------------------

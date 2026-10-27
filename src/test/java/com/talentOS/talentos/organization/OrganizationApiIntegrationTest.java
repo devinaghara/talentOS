@@ -3,28 +3,35 @@ package com.talentOS.talentos.organization;
 import static org.hamcrest.Matchers.endsWith;
 import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.matchesPattern;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import java.util.UUID;
+
 import com.jayway.jsonpath.JsonPath;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.talentOS.talentos.auth.service.AccessTokenService;
+
 /**
- * Full stack: HTTP (MockMvc) → controller → service → repository → PostgreSQL (talentos_test).
+ * Full stack: HTTP (MockMvc) → security filters → controller → service → repository → PostgreSQL (talentos_test).
  * @Transactional rolls back after each test, so tests never see each other's data.
+ *
+ * <p>These are platform-admin endpoints. No SUPER_ADMIN account can be created yet (Admin milestone),
+ * so the test mints a SUPER_ADMIN access token directly with the real signing key.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -37,6 +44,51 @@ class OrganizationApiIntegrationTest {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @Autowired
+    private AccessTokenService accessTokenService;
+
+    private String superAdminToken;
+
+    @BeforeEach
+    void mintSuperAdminToken() {
+        superAdminToken = accessTokenService.issue(UUID.randomUUID(), null, "SUPER_ADMIN").value();
+    }
+
+    @Test
+    void requiresAuthentication() throws Exception {
+        mockMvc.perform(MockMvcRequestBuilders.get(BASE))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, "Bearer"))
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED"))
+                .andExpect(jsonPath("$.message").value("Authentication required"));
+    }
+
+    @Test
+    void organizationAdminsCannotManageTenants() throws Exception {
+        String orgAdminToken = accessTokenService.issue(UUID.randomUUID(), UUID.randomUUID(), "ORG_ADMIN").value();
+
+        mockMvc.perform(MockMvcRequestBuilders.get(BASE).header(HttpHeaders.AUTHORIZATION, "Bearer " + orgAdminToken))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN"));
+    }
+
+    // Request builders that always carry the SUPER_ADMIN token (shadow MockMvcRequestBuilders.get/post/...).
+    private MockHttpServletRequestBuilder get(String url) {
+        return MockMvcRequestBuilders.get(url).header(HttpHeaders.AUTHORIZATION, "Bearer " + superAdminToken);
+    }
+
+    private MockHttpServletRequestBuilder post(String url) {
+        return MockMvcRequestBuilders.post(url).header(HttpHeaders.AUTHORIZATION, "Bearer " + superAdminToken);
+    }
+
+    private MockHttpServletRequestBuilder put(String url) {
+        return MockMvcRequestBuilders.put(url).header(HttpHeaders.AUTHORIZATION, "Bearer " + superAdminToken);
+    }
+
+    private MockHttpServletRequestBuilder delete(String url) {
+        return MockMvcRequestBuilders.delete(url).header(HttpHeaders.AUTHORIZATION, "Bearer " + superAdminToken);
+    }
 
     @Test
     void fullLifecycle() throws Exception {

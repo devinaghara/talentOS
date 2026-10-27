@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "TalentOS - Milestone 2 (Organizations)",
-    "description": "Run the folders in order with the Collection Runner: 1 Happy path creates the data that 2 Error cases uses.\n\nChange the baseUrl collection variable if the app is not on http://localhost:8080.",
+    "description": "Run the folders in order with the Collection Runner: 1 Happy path creates the data that 2 Error cases uses.\n\nChange the baseUrl collection variable if the app is not on http://localhost:8080.\n\nSince Milestone 4 these endpoints require a SUPER_ADMIN token. No SUPER_ADMIN account exists yet, so a collection pre-request script signs one locally from the collection variable jwtSecret (= your local JWT_SECRET). Set jwtSecret as a CURRENT value only, never as an initial value, so it is never exported or synced.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -13,7 +13,10 @@
           "request": {
             "method": "GET",
             "header": [],
-            "url": "{{baseUrl}}/health"
+            "url": "{{baseUrl}}/health",
+            "auth": {
+              "type": "noauth"
+            }
           },
           "event": [
             {
@@ -756,7 +759,39 @@
       ]
     }
   ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{superAdminToken}}",
+        "type": "string"
+      }
+    ]
+  },
   "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// DEV ONLY. No SUPER_ADMIN account exists yet, so we sign a SUPER_ADMIN access token ourselves",
+          "// with the server's JWT_SECRET (set the collection variable jwtSecret as a CURRENT value only).",
+          "const secret = pm.variables.get('jwtSecret');",
+          "if (secret) {",
+          "    const b64url = words => CryptoJS.enc.Base64.stringify(words).replace(/=+$/, '').replace(/\\+/g, '-').replace(/\\//g, '_');",
+          "    const json = obj => b64url(CryptoJS.enc.Utf8.parse(JSON.stringify(obj)));",
+          "    const now = Math.floor(Date.now() / 1000);",
+          "    const unsigned = json({ alg: 'HS256' }) + '.' + json({",
+          "        iss: 'talentos', sub: pm.variables.replaceIn('{{$guid}}'), iat: now, exp: now + 900,",
+          "        jti: pm.variables.replaceIn('{{$guid}}'), role: 'SUPER_ADMIN'",
+          "    });",
+          "    const signature = b64url(CryptoJS.HmacSHA256(unsigned, CryptoJS.enc.Base64.parse(secret)));",
+          "    pm.collectionVariables.set('superAdminToken', unsigned + '.' + signature);",
+          "}"
+        ]
+      }
+    },
     {
       "listen": "test",
       "script": {
@@ -780,6 +815,14 @@
     {
       "key": "baseUrl",
       "value": "http://localhost:8080/api/v1"
+    },
+    {
+      "key": "jwtSecret",
+      "value": ""
+    },
+    {
+      "key": "superAdminToken",
+      "value": ""
     },
     {
       "key": "runId",

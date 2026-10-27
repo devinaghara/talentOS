@@ -44,6 +44,19 @@ spring:
       include-stacktrace: never
       include-message: never
 
+talentos:
+  security:
+    jwt:
+      # Base64-encoded HMAC key (>= 32 bytes). From the environment only; startup fails if missing/short.
+      secret: ${JWT_SECRET}
+      issuer: talentos
+      # Short-lived: a stolen access token is only useful for a few minutes.
+      access-token-ttl: 15m
+      # Long-lived but revocable and rotated on every use.
+      refresh-token-ttl: 14d
+    cors:
+      allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200}
+
 management:
   endpoints:
     web:
