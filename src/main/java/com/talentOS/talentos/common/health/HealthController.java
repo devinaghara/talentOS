@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 import org.springframework.http.HttpStatus;
@@ -24,6 +25,7 @@ public class HealthController {
     }
 
     @Operation(summary = "Check API health", description = "Reports whether the API and its database are reachable. No authentication required.")
+    @SecurityRequirements // public: no bearer token required
     @ApiResponse(responseCode = "200", description = "API and database are up")
     @ApiResponse(responseCode = "503", description = "Database is unreachable",
             content = @Content(schema = @Schema(implementation = HealthResponse.class)))

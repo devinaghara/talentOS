@@ -43,6 +43,8 @@ public class AuthController {
     @ApiResponse(responseCode = "201", description = "Organization and owner created; tokens returned")
     @ApiResponse(responseCode = "409", description = "Email or organization slug already taken",
             content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Validation failed (one entry per invalid field)",
+            content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     @PostMapping("/register")
     public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(request));
@@ -53,6 +55,8 @@ public class AuthController {
     @ApiResponse(responseCode = "200", description = "Tokens issued")
     @ApiResponse(responseCode = "401", description = "Invalid email or password (same message for every failure reason)",
             content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Validation failed (one entry per invalid field)",
+            content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest request) {
         return authService.login(request);
@@ -60,7 +64,10 @@ public class AuthController {
 
     @Operation(summary = "Exchange a refresh token for a new token pair (the old refresh token stops working)")
     @SecurityRequirements
+    @ApiResponse(responseCode = "200", description = "New access and refresh token issued")
     @ApiResponse(responseCode = "401", description = "Refresh token invalid, expired, revoked or reused",
+            content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
+    @ApiResponse(responseCode = "400", description = "Validation failed (one entry per invalid field)",
             content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     @PostMapping("/refresh")
     public AuthResponse refresh(@Valid @RequestBody RefreshTokenRequest request) {
@@ -70,6 +77,8 @@ public class AuthController {
     @Operation(summary = "Log out: revoke this session's refresh tokens")
     @SecurityRequirements
     @ApiResponse(responseCode = "204", description = "Logged out (also returned for unknown tokens)")
+    @ApiResponse(responseCode = "400", description = "Validation failed (one entry per invalid field)",
+            content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(@Valid @RequestBody RefreshTokenRequest request) {
         authService.logout(request.refreshToken());
@@ -77,6 +86,7 @@ public class AuthController {
     }
 
     @Operation(summary = "Who am I")
+    @ApiResponse(responseCode = "200", description = "The caller and their organization")
     @ApiResponse(responseCode = "401", description = "Missing or invalid access token",
             content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     @GetMapping("/me")

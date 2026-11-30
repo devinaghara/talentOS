@@ -57,6 +57,11 @@ talentos:
     cors:
       allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200}
 
+springdoc:
+  # Every endpoint speaks JSON; without this, generated responses are typed "*/*".
+  default-produces-media-type: application/json
+  default-consumes-media-type: application/json
+
 management:
   endpoints:
     web:
