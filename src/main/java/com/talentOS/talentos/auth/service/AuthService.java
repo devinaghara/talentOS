@@ -1,5 +1,7 @@
 package com.talentOS.talentos.auth.service;
 
+import java.util.List;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -21,6 +23,7 @@ import com.talentOS.talentos.common.exception.ApiException;
 import com.talentOS.talentos.common.exception.ErrorCode;
 import com.talentOS.talentos.common.exception.ResourceNotFoundException;
 import com.talentOS.talentos.common.security.AuthenticatedUser;
+import com.talentOS.talentos.common.security.Permission;
 import com.talentOS.talentos.organization.entity.Organization;
 import com.talentOS.talentos.organization.service.OrganizationService;
 import com.talentOS.talentos.user.UserCredentialRules;
@@ -105,8 +108,11 @@ public class AuthService {
         User user = userRepository.findByIdWithOrganization(actor.userId())
                 .orElseThrow(() -> new ResourceNotFoundException("User", actor.userId()));
         Organization organization = user.getOrganization();
+        // The token's effective permissions (what the API will actually allow for this token),
+        // sorted so the JSON is stable. After a role change they update on the next refresh.
+        List<Permission> permissions = actor.permissions().stream().sorted().toList();
         return new CurrentUserResponse(user.getId(), user.getEmail(), user.getFirstName(), user.getLastName(),
-                user.getRole(), user.getStatus(),
+                user.getRole(), user.getStatus(), permissions,
                 new CurrentUserResponse.OrganizationSummary(organization.getId(), organization.getName(),
                         organization.getSlug(), organization.getStatus()));
     }

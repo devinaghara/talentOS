@@ -167,6 +167,10 @@ class OrganizationApiIntegrationTest {
 
     @Test
     void listIsPaginatedSortedAndFilterable() throws Exception {
+        // The table is shared with tests that really commit (auth, users, matrix...), so never assume it is
+        // empty: measure relative to a baseline, and sort newest-first so this test's rows come first.
+        int before = totalElements(get(BASE));
+
         create("{\"name\": \"Charlie Co\"}");
         String alphaId = create("{\"name\": \"Alpha Co\"}");
         create("{\"name\": \"Bravo Co\"}");
@@ -174,20 +178,22 @@ class OrganizationApiIntegrationTest {
         mockMvc.perform(post(BASE + "/" + alphaId + "/suspend")).andExpect(status().isOk());
         mockMvc.perform(delete(BASE + "/" + deletedId)).andExpect(status().isNoContent());
 
-        mockMvc.perform(get(BASE).param("size", "2").param("sort", "name,asc"))
+        mockMvc.perform(get(BASE).param("size", "2").param("sort", "createdAt,desc"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.content", hasSize(2)))
-                .andExpect(jsonPath("$.content[0].name").value("Alpha Co"))
-                .andExpect(jsonPath("$.content[1].name").value("Bravo Co"))
+                .andExpect(jsonPath("$.content[0].name").value("Bravo Co")) // newest visible (Zulu is deleted)
+                .andExpect(jsonPath("$.content[1].name").value("Alpha Co"))
                 .andExpect(jsonPath("$.page").value(0))
                 .andExpect(jsonPath("$.size").value(2))
-                .andExpect(jsonPath("$.totalElements").value(3)) // deleted one is excluded
-                .andExpect(jsonPath("$.totalPages").value(2));
+                .andExpect(jsonPath("$.totalElements").value(before + 3)); // 4 created, the deleted one is excluded
 
-        mockMvc.perform(get(BASE).param("status", "SUSPENDED"))
+        mockMvc.perform(get(BASE).param("status", "SUSPENDED").param("size", "1").param("sort", "createdAt,desc"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.content", hasSize(1)))
                 .andExpect(jsonPath("$.content[0].name").value("Alpha Co"));
+    }
+
+    private int totalElements(MockHttpServletRequestBuilder request) throws Exception {
+        return JsonPath.read(mockMvc.perform(request).andReturn().getResponse().getContentAsString(), "$.totalElements");
     }
 
     @Test

@@ -12,18 +12,22 @@ security:
 tags:
 - name: System
   description: Service status
+- name: My organization
+  description: View (ORGANIZATION_VIEW) and rename (ORGANIZATION_MANAGE) your own
+    organization
 - name: Auth
   description: "Registration, login, token refresh and logout"
+- name: Organizations (platform)
+  description: Tenant management for platform staff. Requires PLATFORM_ORGANIZATION_MANAGE.
 - name: Users
-  description: "Members of your organization. Read: any member. Write: ORG_ADMIN."
-- name: Organizations
-  description: Tenant management
+  description: "Members of your organization. Read: USER_VIEW. Write: USER_MANAGE."
 paths:
   /api/v1/users/{id}:
     get:
       tags:
       - Users
       summary: Get a member of my organization
+      description: '**Requires permission:** `USER_VIEW`'
       operationId: get
       parameters:
       - name: id
@@ -57,10 +61,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiErrorResponse"
+      x-required-permission: USER_VIEW
     put:
       tags:
       - Users
-      summary: Update a member's name and role (ORG_ADMIN)
+      summary: Update a member's name and role
+      description: '**Requires permission:** `USER_MANAGE`'
       operationId: update
       parameters:
       - name: id
@@ -100,11 +106,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiErrorResponse"
+      x-required-permission: USER_MANAGE
   /api/v1/organizations/{id}:
     get:
       tags:
-      - Organizations
+      - Organizations (platform)
       summary: Get an organization by id
+      description: '**Requires permission:** `PLATFORM_ORGANIZATION_MANAGE`'
       operationId: get_1
       parameters:
       - name: id
@@ -138,11 +146,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiErrorResponse"
+      x-required-permission: PLATFORM_ORGANIZATION_MANAGE
     put:
       tags:
-      - Organizations
+      - Organizations (platform)
       summary: Rename an organization
-      description: Slug cannot be changed.
+      description: |-
+        Slug cannot be changed.
+
+        **Requires permission:** `PLATFORM_ORGANIZATION_MANAGE`
       operationId: update_1
       parameters:
       - name: id
@@ -182,12 +194,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiErrorResponse"
+      x-required-permission: PLATFORM_ORGANIZATION_MANAGE
     delete:
       tags:
-      - Organizations
+      - Organizations (platform)
       summary: Delete an organization (soft delete)
-      description: Data is retained; the organization disappears from the API and
-        its slug stays reserved.
+      description: |-
+        Data is retained; the organization disappears from the API and its slug stays reserved.
+
+        **Requires permission:** `PLATFORM_ORGANIZATION_MANAGE`
       operationId: delete
       parameters:
       - name: id
@@ -217,11 +232,81 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiErrorResponse"
+      x-required-permission: PLATFORM_ORGANIZATION_MANAGE
+  /api/v1/organizations/current:
+    get:
+      tags:
+      - My organization
+      summary: Get my organization
+      description: '**Requires permission:** `ORGANIZATION_VIEW`'
+      operationId: get_2
+      responses:
+        "200":
+          description: Your organization
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationResponse"
+        "401":
+          description: "Missing, invalid or expired access token"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "403":
+          description: Your role is not allowed to perform this action
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      x-required-permission: ORGANIZATION_VIEW
+    put:
+      tags:
+      - My organization
+      summary: Rename my organization
+      description: |-
+        The slug cannot be changed.
+
+        **Requires permission:** `ORGANIZATION_MANAGE`
+      operationId: rename
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateOrganizationRequest"
+        required: true
+      responses:
+        "200":
+          description: Renamed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrganizationResponse"
+        "400":
+          description: Validation failed (one entry per invalid field)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "401":
+          description: "Missing, invalid or expired access token"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "403":
+          description: Your role is not allowed to perform this action
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      x-required-permission: ORGANIZATION_MANAGE
   /api/v1/users:
     get:
       tags:
       - Users
       summary: List members of my organization
+      description: '**Requires permission:** `USER_VIEW`'
       operationId: list
       parameters:
       - name: page
@@ -270,10 +355,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiErrorResponse"
+      x-required-permission: USER_VIEW
     post:
       tags:
       - Users
-      summary: Add a member to my organization (ORG_ADMIN)
+      summary: Add a member to my organization
+      description: '**Requires permission:** `USER_MANAGE`'
       operationId: create
       requestBody:
         content:
@@ -289,7 +376,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/UserResponse"
         "403":
-          description: Caller is not ORG_ADMIN
+          description: Caller lacks USER_MANAGE
           content:
             application/json:
               schema:
@@ -306,11 +393,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiErrorResponse"
+      x-required-permission: USER_MANAGE
   /api/v1/users/{id}/enable:
     post:
       tags:
       - Users
-      summary: Re-enable a disabled member (ORG_ADMIN)
+      summary: Re-enable a disabled member
+      description: '**Requires permission:** `USER_MANAGE`'
       operationId: enable
       parameters:
       - name: id
@@ -344,11 +433,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiErrorResponse"
+      x-required-permission: USER_MANAGE
   /api/v1/users/{id}/disable:
     post:
       tags:
       - Users
-      summary: Disable a member (ORG_ADMIN); revokes their sessions
+      summary: Disable a member; revokes their sessions
+      description: '**Requires permission:** `USER_MANAGE`'
       operationId: disable
       parameters:
       - name: id
@@ -382,13 +473,16 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiErrorResponse"
+      x-required-permission: USER_MANAGE
   /api/v1/organizations:
     get:
       tags:
-      - Organizations
+      - Organizations (platform)
       summary: List organizations
-      description: "Paginated. Sortable by name, slug, status, createdAt, updatedAt.\
-        \ Deleted organizations are never listed."
+      description: |-
+        Paginated. Sortable by name, slug, status, createdAt, updatedAt. Deleted organizations are never listed.
+
+        **Requires permission:** `PLATFORM_ORGANIZATION_MANAGE`
       operationId: list_1
       parameters:
       - name: status
@@ -447,11 +541,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiErrorResponse"
+      x-required-permission: PLATFORM_ORGANIZATION_MANAGE
     post:
       tags:
-      - Organizations
+      - Organizations (platform)
       summary: Create an organization
-      description: If slug is omitted it is generated from the name.
+      description: |-
+        If slug is omitted it is generated from the name.
+
+        **Requires permission:** `PLATFORM_ORGANIZATION_MANAGE`
       operationId: create_1
       requestBody:
         content:
@@ -490,11 +588,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiErrorResponse"
+      x-required-permission: PLATFORM_ORGANIZATION_MANAGE
   /api/v1/organizations/{id}/suspend:
     post:
       tags:
-      - Organizations
+      - Organizations (platform)
       summary: Suspend an active organization
+      description: '**Requires permission:** `PLATFORM_ORGANIZATION_MANAGE`'
       operationId: suspend
       parameters:
       - name: id
@@ -528,11 +628,13 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiErrorResponse"
+      x-required-permission: PLATFORM_ORGANIZATION_MANAGE
   /api/v1/organizations/{id}/activate:
     post:
       tags:
-      - Organizations
+      - Organizations (platform)
       summary: Re-activate a suspended organization
+      description: '**Requires permission:** `PLATFORM_ORGANIZATION_MANAGE`'
       operationId: activate
       parameters:
       - name: id
@@ -566,6 +668,7 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ApiErrorResponse"
+      x-required-permission: PLATFORM_ORGANIZATION_MANAGE
   /api/v1/auth/register:
     post:
       tags:
@@ -1065,6 +1168,16 @@ components:
           enum:
           - ACTIVE
           - DISABLED
+        permissions:
+          type: array
+          items:
+            type: string
+            enum:
+            - USER_VIEW
+            - USER_MANAGE
+            - ORGANIZATION_VIEW
+            - ORGANIZATION_MANAGE
+            - PLATFORM_ORGANIZATION_MANAGE
         organization:
           $ref: "#/components/schemas/OrganizationSummary"
     OrganizationSummary:

@@ -17,6 +17,7 @@ import com.talentOS.talentos.common.exception.ConflictException;
 import com.talentOS.talentos.common.exception.ErrorCode;
 import com.talentOS.talentos.common.exception.ResourceNotFoundException;
 import com.talentOS.talentos.common.response.PageResponse;
+import com.talentOS.talentos.common.security.AuthenticatedUser;
 import com.talentOS.talentos.organization.dto.CreateOrganizationRequest;
 import com.talentOS.talentos.organization.dto.OrganizationResponse;
 import com.talentOS.talentos.organization.dto.OrganizationSlugs;
@@ -97,6 +98,19 @@ public class OrganizationService {
         return flushAndMap(organization);
     }
 
+    // ---- Tenant self-service: the organization always comes from the caller's token ---------
+
+    public OrganizationResponse getCurrent(AuthenticatedUser actor) {
+        return OrganizationMapper.toResponse(findVisible(requireTenant(actor)));
+    }
+
+    @Transactional
+    public OrganizationResponse renameCurrent(AuthenticatedUser actor, UpdateOrganizationRequest request) {
+        return update(requireTenant(actor), request);
+    }
+
+    // ---- Platform administration ---------------------------------------------------------
+
     @Transactional
     public OrganizationResponse suspend(UUID id) {
         Organization organization = findVisible(id);
@@ -118,6 +132,17 @@ public class OrganizationService {
     }
 
     // ---- helpers --------------------------------------------------------------------------
+
+    /**
+     * Defense in depth: permissions already keep platform roles (no organization) away from tenant
+     * endpoints, but if that ever regressed we fail loudly with 403 instead of a NullPointerException.
+     */
+    private static UUID requireTenant(AuthenticatedUser actor) {
+        if (actor.organizationId() == null) {
+            throw new ApiException(ErrorCode.FORBIDDEN, "This operation requires an organization member");
+        }
+        return actor.organizationId();
+    }
 
     private Organization findVisible(UUID id) {
         return organizationRepository.findByIdAndStatusNot(id, OrganizationStatus.DELETED)

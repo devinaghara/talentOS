@@ -145,10 +145,19 @@ public class UserService {
                 .orElseThrow(() -> new ResourceNotFoundException("User", userId));
     }
 
-    /** Business rule: an organization must always keep at least one active ORG_ADMIN. */
+    /**
+     * Business rule: an organization must always keep at least one active ORG_ADMIN.
+     *
+     * <p>Check-then-act is racy: two admins demoting each other at the same instant would both count 2
+     * and both succeed, leaving zero. Locking the organization row first serializes these transactions
+     * per tenant: the second one waits, then counts the already-committed result (1) and is rejected.
+     */
     private void requireAnotherActiveAdmin(User admin) {
+        UUID organizationId = admin.getOrganization().getId();
+        organizationRepository.findByIdForUpdate(organizationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Organization", organizationId));
         long activeAdmins = userRepository.countByOrganizationIdAndRoleAndStatus(
-                admin.getOrganization().getId(), UserRole.ORG_ADMIN, UserStatus.ACTIVE);
+                organizationId, UserRole.ORG_ADMIN, UserStatus.ACTIVE);
         if (activeAdmins <= 1) {
             throw new BusinessRuleException("An organization must keep at least one active ORG_ADMIN");
         }

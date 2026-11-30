@@ -17,22 +17,24 @@ import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
 /**
- * The single place that decides which requests need authentication and which roles.
+ * Layer 1 of authorization (URL level): decides only PUBLIC vs AUTHENTICATED.
  * Default stance: deny. Anything not explicitly opened requires a valid access token.
  *
- * <p>Role rules are URL-based for now; Milestone 5 moves fine-grained permissions to @PreAuthorize.
+ * <p>Layer 2 (method level) decides WHAT an authenticated caller may do: every endpoint declares
+ * {@code @RequiresPermission(...)}, checked by method security (MethodSecurityConfig).
+ * Roles are deliberately not mentioned here any more; EndpointAuthorizationCoverageTest fails
+ * the build if an /api endpoint has neither a permission nor an explicit exemption.
  */
 @Configuration
 @EnableWebSecurity
 @EnableConfigurationProperties(CorsProperties.class)
 public class SecurityConfig {
 
-    private static final String[] ORG_ROLES = {"ORG_ADMIN", "RECRUITER", "HIRING_MANAGER", "INTERVIEWER"};
-
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
-                                                   AuthenticatedUserConverter authenticatedUserConverter,
+                                                   RolePermissionResolver rolePermissionResolver,
                                                    SecurityErrorHandler securityErrorHandler) throws Exception {
+        AuthenticatedUserConverter authenticatedUserConverter = new AuthenticatedUserConverter(rolePermissionResolver);
         http
                 // Stateless JWT API: no server-side session, no cookies → CSRF protection is not applicable.
                 .csrf(AbstractHttpConfigurer::disable)
@@ -48,16 +50,10 @@ public class SecurityConfig {
                                 "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
                         // Public: health, API docs, and the error page (so a 500 isn't turned into a 401)
                         .requestMatchers("/api/v1/health", "/actuator/health/**", "/actuator/info", "/error").permitAll()
-                        .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+                        .requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml", "/swagger-ui/**", "/swagger-ui.html").permitAll()
 
-                        // Platform administration of tenants
-                        .requestMatchers("/api/v1/organizations/**").hasRole("SUPER_ADMIN")
-
-                        // Users of my organization: any member can read, only ORG_ADMIN can change
-                        .requestMatchers(HttpMethod.GET, "/api/v1/users/**").hasAnyRole(ORG_ROLES)
-                        .requestMatchers("/api/v1/users/**").hasRole("ORG_ADMIN")
-
-                        // Everything else (including unknown URLs): must be authenticated
+                        // Everything else (including unknown URLs): must be authenticated.
+                        // What the caller may do is decided per endpoint by @RequiresPermission.
                         .anyRequest().authenticated())
 
                 // Validate "Authorization: Bearer <jwt>" on every request

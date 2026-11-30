@@ -29,6 +29,8 @@ import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
 import com.talentOS.talentos.common.exception.ApiErrorResponse;
 import com.talentOS.talentos.common.response.PageResponse;
+import com.talentOS.talentos.common.security.Permission;
+import com.talentOS.talentos.common.security.RequiresPermission;
 import com.talentOS.talentos.organization.dto.CreateOrganizationRequest;
 import com.talentOS.talentos.organization.dto.OrganizationResponse;
 import com.talentOS.talentos.organization.dto.UpdateOrganizationRequest;
@@ -39,10 +41,12 @@ import com.talentOS.talentos.organization.service.OrganizationService;
  * HTTP layer only: parse and validate input, call the service, choose status codes.
  * No business rules live here.
  *
- * <p>NOTE: unauthenticated until Milestone 4 (Authentication). Later, creation happens via registration,
- * and listing all organizations becomes a SUPER_ADMIN-only operation.
+ * <p>Platform administration of ALL tenants: every endpoint requires PLATFORM_ORGANIZATION_MANAGE
+ * (class-level annotation = applies to every method). Tenants manage their own organization through
+ * CurrentOrganizationController instead. Self-service creation happens via POST /auth/register.
  */
-@Tag(name = "Organizations", description = "Tenant management")
+@Tag(name = "Organizations (platform)", description = "Tenant management for platform staff. Requires PLATFORM_ORGANIZATION_MANAGE.")
+@RequiresPermission(Permission.PLATFORM_ORGANIZATION_MANAGE)
 @RestController
 @RequestMapping("/api/v1/organizations")
 public class OrganizationController {
