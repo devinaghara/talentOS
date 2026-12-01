@@ -8,14 +8,11 @@ public final class UserMapper {
     private UserMapper() {
     }
 
-    /**
-     * user.getOrganization().getId() does NOT trigger a query: the lazy proxy already knows its id
-     * (it came from the organization_id column). Only accessing other fields would load it.
-     */
+    /** organizationId is a plain column on the user row: reading it never loads the organization. */
     public static UserResponse toResponse(User user) {
         return new UserResponse(
                 user.getId(),
-                user.getOrganization().getId(),
+                user.getOrganizationId(),
                 user.getEmail(),
                 user.getFirstName(),
                 user.getLastName(),

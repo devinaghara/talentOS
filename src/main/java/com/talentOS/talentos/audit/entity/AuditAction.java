@@ -1,0 +1,37 @@
+package com.talentOS.talentos.audit.entity;
+
+/**
+ * Every security-relevant thing TalentOS records. Each action has a fixed outcome, so a caller
+ * cannot accidentally log a failed login as a success.
+ */
+public enum AuditAction {
+
+    // ---- authentication -------------------------------------------------------------------
+    ORGANIZATION_REGISTERED(AuditOutcome.SUCCESS),
+    LOGIN_SUCCEEDED(AuditOutcome.SUCCESS),
+    LOGIN_FAILED(AuditOutcome.FAILURE),
+    REFRESH_TOKEN_REUSE_DETECTED(AuditOutcome.FAILURE),
+
+    // ---- member management ----------------------------------------------------------------
+    USER_CREATED(AuditOutcome.SUCCESS),
+    USER_UPDATED(AuditOutcome.SUCCESS),
+    USER_DISABLED(AuditOutcome.SUCCESS),
+    USER_ENABLED(AuditOutcome.SUCCESS),
+
+    // ---- organization lifecycle -----------------------------------------------------------
+    ORGANIZATION_CREATED(AuditOutcome.SUCCESS),
+    ORGANIZATION_RENAMED(AuditOutcome.SUCCESS),
+    ORGANIZATION_SUSPENDED(AuditOutcome.SUCCESS),
+    ORGANIZATION_ACTIVATED(AuditOutcome.SUCCESS),
+    ORGANIZATION_DELETED(AuditOutcome.SUCCESS);
+
+    private final AuditOutcome outcome;
+
+    AuditAction(AuditOutcome outcome) {
+        this.outcome = outcome;
+    }
+
+    public AuditOutcome outcome() {
+        return outcome;
+    }
+}

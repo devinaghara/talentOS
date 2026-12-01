@@ -19,6 +19,9 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 import com.talentOS.talentos.common.config.JpaAuditingConfig;
+import com.talentOS.talentos.common.tenant.TenantContext;
+import com.talentOS.talentos.common.tenant.TenantHibernateConfig;
+import com.talentOS.talentos.common.tenant.TenantIdentifierResolver;
 
 /**
  * Runs against the real local PostgreSQL test database (talentos_test).
@@ -27,7 +30,9 @@ import com.talentOS.talentos.common.config.JpaAuditingConfig;
 @DataJpaTest(showSql = false) // SQL is already logged via org.hibernate.SQL in the test profile
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE) // use PostgreSQL, not an in-memory DB
 @ActiveProfiles("test")
-@Import(JpaAuditingConfig.class) // slices skip scanned @Configuration classes
+// Slices skip scanned @Configuration classes. Once any entity uses @TenantId, Hibernate refuses to start
+// without a tenant resolver, so every JPA slice must import the tenant setup too.
+@Import({JpaAuditingConfig.class, TenantHibernateConfig.class, TenantIdentifierResolver.class, TenantContext.class})
 class BaseEntityIntegrationTest {
 
     private static final Instant CREATED = Instant.parse("2026-10-12T09:00:00Z");

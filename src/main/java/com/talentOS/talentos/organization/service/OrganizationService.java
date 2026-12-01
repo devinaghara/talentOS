@@ -12,10 +12,14 @@ import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.talentOS.talentos.audit.entity.AuditAction;
+import com.talentOS.talentos.audit.entity.AuditTarget;
+import com.talentOS.talentos.audit.service.AuditService;
 import com.talentOS.talentos.common.exception.ApiException;
 import com.talentOS.talentos.common.exception.ConflictException;
 import com.talentOS.talentos.common.exception.ErrorCode;
 import com.talentOS.talentos.common.exception.ResourceNotFoundException;
+import com.talentOS.talentos.common.persistence.ConstraintViolations;
 import com.talentOS.talentos.common.response.PageResponse;
 import com.talentOS.talentos.common.security.AuthenticatedUser;
 import com.talentOS.talentos.organization.dto.CreateOrganizationRequest;
@@ -39,17 +43,21 @@ public class OrganizationService {
 
     private final OrganizationRepository organizationRepository;
     private final Clock clock;
+    private final AuditService auditService;
 
-    public OrganizationService(OrganizationRepository organizationRepository, Clock clock) {
+    public OrganizationService(OrganizationRepository organizationRepository, Clock clock, AuditService auditService) {
         this.organizationRepository = organizationRepository;
         this.clock = clock;
+        this.auditService = auditService;
     }
 
     @Transactional
     public OrganizationResponse create(CreateOrganizationRequest request) {
         // Self-invocation: createOrganization's own @Transactional is bypassed here (no proxy in between),
         // which is fine because this method already runs in a transaction.
-        return OrganizationMapper.toResponse(createOrganization(request.name(), request.slug()));
+        Organization organization = createOrganization(request.name(), request.slug());
+        audit(AuditAction.ORGANIZATION_CREATED, organization, "slug=" + organization.getSlug());
+        return OrganizationMapper.toResponse(organization);
     }
 
     /**
@@ -70,7 +78,10 @@ public class OrganizationService {
             return organizationRepository.saveAndFlush(new Organization(name, slug));
         } catch (DataIntegrityViolationException ex) {
             // The database unique constraint is the real guarantee (handles the race above).
-            throw slugTaken(slug);
+            if (ConstraintViolations.isViolationOf(ex, "uk_organizations_slug")) {
+                throw slugTaken(slug);
+            }
+            throw ex;
         }
     }
 
@@ -94,7 +105,9 @@ public class OrganizationService {
     @Transactional
     public OrganizationResponse update(UUID id, UpdateOrganizationRequest request) {
         Organization organization = findVisible(id);
+        String previousName = organization.getName();
         organization.rename(request.name().strip());
+        audit(AuditAction.ORGANIZATION_RENAMED, organization, "name '" + previousName + "' -> '" + organization.getName() + "'");
         return flushAndMap(organization);
     }
 
@@ -115,6 +128,7 @@ public class OrganizationService {
     public OrganizationResponse suspend(UUID id) {
         Organization organization = findVisible(id);
         organization.suspend();
+        audit(AuditAction.ORGANIZATION_SUSPENDED, organization, null);
         return flushAndMap(organization);
     }
 
@@ -122,6 +136,7 @@ public class OrganizationService {
     public OrganizationResponse activate(UUID id) {
         Organization organization = findVisible(id);
         organization.activate();
+        audit(AuditAction.ORGANIZATION_ACTIVATED, organization, null);
         return flushAndMap(organization);
     }
 
@@ -129,6 +144,12 @@ public class OrganizationService {
     public void delete(UUID id) {
         Organization organization = findVisible(id);
         organization.markDeleted(Instant.now(clock));
+        audit(AuditAction.ORGANIZATION_DELETED, organization, null);
+    }
+
+    /** Events about an organization belong to that organization's trail (also when platform staff act on it). */
+    private void audit(AuditAction action, Organization organization, String details) {
+        auditService.record(action, organization.getId(), AuditTarget.organization(organization.getId()), details);
     }
 
     // ---- helpers --------------------------------------------------------------------------

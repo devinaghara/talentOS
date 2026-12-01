@@ -36,6 +36,10 @@
     {
       "name": "Users",
       "description": "Members of your organization. Read: USER_VIEW. Write: USER_MANAGE."
+    },
+    {
+      "name": "Audit log",
+      "description": "Security-relevant events in your organization (AUDIT_LOG_VIEW)"
     }
   ],
   "paths": {
@@ -1290,6 +1294,112 @@
           }
         }
       }
+    },
+    "/api/v1/audit-logs": {
+      "get": {
+        "tags": [
+          "Audit log"
+        ],
+        "summary": "List my organization's audit log",
+        "description": "Newest first. Read-only: entries can never be changed or deleted.\n\n**Requires permission:** `AUDIT_LOG_VIEW`",
+        "operationId": "list_2",
+        "parameters": [
+          {
+            "name": "action",
+            "in": "query",
+            "description": "Only entries of this action",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ORGANIZATION_REGISTERED",
+                "LOGIN_SUCCEEDED",
+                "LOGIN_FAILED",
+                "REFRESH_TOKEN_REUSE_DETECTED",
+                "USER_CREATED",
+                "USER_UPDATED",
+                "USER_DISABLED",
+                "USER_ENABLED",
+                "ORGANIZATION_CREATED",
+                "ORGANIZATION_RENAMED",
+                "ORGANIZATION_SUSPENDED",
+                "ORGANIZATION_ACTIVATED",
+                "ORGANIZATION_DELETED"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "description": "Zero-based page index (0..N)",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 0,
+              "minimum": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "description": "The size of the page to be returned",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "default": 50,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "sort",
+            "in": "query",
+            "description": "Sorting criteria in the format: property,(asc|desc). Default sort order is ascending. Multiple sort criteria are supported.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "default": [
+                "occurredAt,DESC"
+              ],
+              "items": {
+                "type": "string"
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of audit entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseAuditLogResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing, invalid or expired access token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Your role is not allowed to perform this action",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "x-required-permission": "AUDIT_LOG_VIEW"
+      }
     }
   },
   "components": {
@@ -1756,6 +1866,7 @@
                 "USER_MANAGE",
                 "ORGANIZATION_VIEW",
                 "ORGANIZATION_MANAGE",
+                "AUDIT_LOG_VIEW",
                 "PLATFORM_ORGANIZATION_MANAGE"
               ]
             }
@@ -1785,6 +1896,85 @@
               "SUSPENDED",
               "DELETED"
             ]
+          }
+        }
+      },
+      "AuditLogResponse": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurredAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "ORGANIZATION_REGISTERED",
+              "LOGIN_SUCCEEDED",
+              "LOGIN_FAILED",
+              "REFRESH_TOKEN_REUSE_DETECTED",
+              "USER_CREATED",
+              "USER_UPDATED",
+              "USER_DISABLED",
+              "USER_ENABLED",
+              "ORGANIZATION_CREATED",
+              "ORGANIZATION_RENAMED",
+              "ORGANIZATION_SUSPENDED",
+              "ORGANIZATION_ACTIVATED",
+              "ORGANIZATION_DELETED"
+            ]
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "SUCCESS",
+              "FAILURE"
+            ]
+          },
+          "actorUserId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "targetType": {
+            "type": "string"
+          },
+          "targetId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "details": {
+            "type": "string"
+          }
+        }
+      },
+      "PageResponseAuditLogResponse": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuditLogResponse"
+            }
+          },
+          "page": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalElements": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "totalPages": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       }

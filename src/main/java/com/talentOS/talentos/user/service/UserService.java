@@ -11,11 +11,15 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.talentOS.talentos.audit.entity.AuditAction;
+import com.talentOS.talentos.audit.entity.AuditTarget;
+import com.talentOS.talentos.audit.service.AuditService;
 import com.talentOS.talentos.common.exception.ApiException;
 import com.talentOS.talentos.common.exception.BusinessRuleException;
 import com.talentOS.talentos.common.exception.ConflictException;
 import com.talentOS.talentos.common.exception.ErrorCode;
 import com.talentOS.talentos.common.exception.ResourceNotFoundException;
+import com.talentOS.talentos.common.persistence.ConstraintViolations;
 import com.talentOS.talentos.common.response.PageResponse;
 import com.talentOS.talentos.common.security.AuthenticatedUser;
 import com.talentOS.talentos.organization.entity.Organization;
@@ -48,15 +52,18 @@ public class UserService {
     private final OrganizationRepository organizationRepository;
     private final PasswordEncoder passwordEncoder;
     private final ApplicationEventPublisher eventPublisher;
+    private final AuditService auditService;
 
     public UserService(UserRepository userRepository,
                        OrganizationRepository organizationRepository,
                        PasswordEncoder passwordEncoder,
-                       ApplicationEventPublisher eventPublisher) {
+                       ApplicationEventPublisher eventPublisher,
+                       AuditService auditService) {
         this.userRepository = userRepository;
         this.organizationRepository = organizationRepository;
         this.passwordEncoder = passwordEncoder;
         this.eventPublisher = eventPublisher;
+        this.auditService = auditService;
     }
 
     /** Used by registration: the first user of a brand-new organization is its ORG_ADMIN. */
@@ -72,6 +79,8 @@ public class UserService {
         Organization organization = organizationRepository.getReferenceById(actor.organizationId());
         User user = createUser(organization, request.email(), request.firstName(), request.lastName(),
                 request.role(), request.password());
+        auditService.record(AuditAction.USER_CREATED, actor.organizationId(), AuditTarget.user(user.getId()),
+                "role=" + user.getRole());
         return UserMapper.toResponse(user);
     }
 
@@ -91,9 +100,13 @@ public class UserService {
         if (user.getRole() == UserRole.ORG_ADMIN && request.role() != UserRole.ORG_ADMIN) {
             requireAnotherActiveAdmin(user);
         }
+        UserRole previousRole = user.getRole();
         user.rename(request.firstName().strip(), request.lastName().strip());
         user.changeRole(request.role());
         userRepository.flush();
+        // Role changes are the security-relevant part; record old → new explicitly.
+        String details = previousRole == request.role() ? "name updated" : "role " + previousRole + " -> " + request.role();
+        auditService.record(AuditAction.USER_UPDATED, actor.organizationId(), AuditTarget.user(user.getId()), details);
         return UserMapper.toResponse(user);
     }
 
@@ -110,6 +123,7 @@ public class UserService {
         // Synchronous, same transaction: listeners revoke the user's refresh tokens before we commit.
         eventPublisher.publishEvent(new UserDisabledEvent(user.getId()));
         userRepository.flush();
+        auditService.record(AuditAction.USER_DISABLED, actor.organizationId(), AuditTarget.user(user.getId()), null);
         return UserMapper.toResponse(user);
     }
 
@@ -118,6 +132,7 @@ public class UserService {
         User user = findInOrganization(actor, userId);
         user.enable();
         userRepository.flush();
+        auditService.record(AuditAction.USER_ENABLED, actor.organizationId(), AuditTarget.user(user.getId()), null);
         return UserMapper.toResponse(user);
     }
 
@@ -136,7 +151,10 @@ public class UserService {
         try {
             return userRepository.saveAndFlush(user);
         } catch (DataIntegrityViolationException ex) {
-            throw emailTaken(); // concurrent registration with the same email: DB unique constraint wins
+            if (ConstraintViolations.isViolationOf(ex, "uk_users_email")) {
+                throw emailTaken(); // concurrent registration with the same email: DB unique constraint wins
+            }
+            throw ex; // anything else is a bug, not a duplicate: let it surface as a 500 and be logged
         }
     }
 
@@ -153,7 +171,7 @@ public class UserService {
      * per tenant: the second one waits, then counts the already-committed result (1) and is rejected.
      */
     private void requireAnotherActiveAdmin(User admin) {
-        UUID organizationId = admin.getOrganization().getId();
+        UUID organizationId = admin.getOrganizationId();
         organizationRepository.findByIdForUpdate(organizationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Organization", organizationId));
         long activeAdmins = userRepository.countByOrganizationIdAndRoleAndStatus(

@@ -1,5 +1,6 @@
 package com.talentOS.talentos.auth.security;
 
+import static com.talentOS.talentos.common.security.Permission.AUDIT_LOG_VIEW;
 import static com.talentOS.talentos.common.security.Permission.ORGANIZATION_MANAGE;
 import static com.talentOS.talentos.common.security.Permission.ORGANIZATION_VIEW;
 import static com.talentOS.talentos.common.security.Permission.PLATFORM_ORGANIZATION_MANAGE;
@@ -29,7 +30,7 @@ class RolePermissionMatrixTest {
     @Test
     void matrixIsExactlyAsDesigned() {
         assertThat(resolver.matrix()).isEqualTo(Map.of(
-                "ORG_ADMIN", Set.of(USER_VIEW, USER_MANAGE, ORGANIZATION_VIEW, ORGANIZATION_MANAGE),
+                "ORG_ADMIN", Set.of(USER_VIEW, USER_MANAGE, ORGANIZATION_VIEW, ORGANIZATION_MANAGE, AUDIT_LOG_VIEW),
                 "RECRUITER", Set.of(USER_VIEW, ORGANIZATION_VIEW),
                 "HIRING_MANAGER", Set.of(USER_VIEW, ORGANIZATION_VIEW),
                 "INTERVIEWER", Set.of(USER_VIEW, ORGANIZATION_VIEW),

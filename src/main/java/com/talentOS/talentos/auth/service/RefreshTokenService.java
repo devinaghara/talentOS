@@ -17,6 +17,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.talentOS.talentos.audit.entity.AuditAction;
+import com.talentOS.talentos.audit.entity.AuditTarget;
+import com.talentOS.talentos.audit.service.AuditService;
 import com.talentOS.talentos.auth.entity.RefreshToken;
 import com.talentOS.talentos.auth.repository.RefreshTokenRepository;
 import com.talentOS.talentos.common.security.JwtProperties;
@@ -39,12 +42,15 @@ public class RefreshTokenService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final JwtProperties properties;
     private final Clock clock;
+    private final AuditService auditService;
     private final SecureRandom secureRandom = new SecureRandom();
 
-    public RefreshTokenService(RefreshTokenRepository refreshTokenRepository, JwtProperties properties, Clock clock) {
+    public RefreshTokenService(RefreshTokenRepository refreshTokenRepository, JwtProperties properties, Clock clock,
+                               AuditService auditService) {
         this.refreshTokenRepository = refreshTokenRepository;
         this.properties = properties;
         this.clock = clock;
+        this.auditService = auditService;
     }
 
     /** New login → new family. MANDATORY: must be called inside the caller's transaction. */
@@ -68,9 +74,15 @@ public class RefreshTokenService {
 
         if (current.isRevoked()) {
             // A revoked token came back: someone kept a copy (theft or replay). Kill the whole session.
+            // Read the owner BEFORE the bulk update: it clears the persistence context, after which
+            // the lazy user proxy could no longer be initialized.
+            UUID ownerId = current.getUser().getId();
+            UUID organizationId = current.getUser().getOrganizationId();
             int revoked = refreshTokenRepository.revokeFamily(current.getFamilyId(), now);
-            log.warn("Refresh token reuse detected for user {}; revoked {} token(s) in its family",
-                    current.getUser().getId(), revoked);
+            log.warn("Refresh token reuse detected for user {}; revoked {} token(s) in its family", ownerId, revoked);
+            // Same transaction is enough here: noRollbackFor lets this transaction commit despite the 401.
+            auditService.recordAs(null, AuditAction.REFRESH_TOKEN_REUSE_DETECTED, organizationId,
+                    AuditTarget.user(ownerId), "revokedTokens=" + revoked);
             throw new InvalidRefreshTokenException();
         }
         if (current.isExpired(now)) {
@@ -85,7 +97,7 @@ public class RefreshTokenService {
 
         current.revoke(now);
         IssuedRefreshToken next = issue(user, current.getFamilyId());
-        return new RotatedSession(user.getId(), user.getOrganization().getId(), user.getRole().name(), next);
+        return new RotatedSession(user.getId(), user.getOrganizationId(), user.getRole().name(), next);
     }
 
     /** Logout: revoke the whole session (family). Unknown tokens are ignored: logout is idempotent. */

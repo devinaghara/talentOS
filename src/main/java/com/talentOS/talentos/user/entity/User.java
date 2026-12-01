@@ -13,11 +13,14 @@ import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 
 import com.talentOS.talentos.common.exception.BusinessRuleException;
-import com.talentOS.talentos.common.persistence.BaseEntity;
+import com.talentOS.talentos.common.tenant.TenantScopedEntity;
 import com.talentOS.talentos.organization.entity.Organization;
 
 /**
  * A member of exactly one organization. Table is "users" because "user" is a reserved word in PostgreSQL.
+ *
+ * <p>Tenant-owned: extends TenantScopedEntity, so Hibernate automatically restricts every query to
+ * the caller's organization (see TenantIdentifierResolver).
  */
 @Entity
 @Table(
@@ -25,17 +28,19 @@ import com.talentOS.talentos.organization.entity.Organization;
         uniqueConstraints = @UniqueConstraint(name = "uk_users_email", columnNames = "email"),
         // PostgreSQL does NOT index foreign keys automatically; "list users of org X" needs this.
         indexes = @Index(name = "idx_users_organization_id", columnList = "organization_id"))
-public class User extends BaseEntity {
+public class User extends TenantScopedEntity {
 
     public static final int EMAIL_MAX_LENGTH = 254;
     public static final int NAME_MAX_LENGTH = 100;
 
     /**
-     * Many users → one organization. LAZY: loading a user does not load its organization
-     * until it is actually accessed. updatable = false: a user can never move to another tenant.
+     * Many users → one organization, READ-ONLY view of the organization_id column.
+     * The column itself is written through the @TenantId field in TenantScopedEntity (one column,
+     * two mappings: Hibernate allows only one of them to be insertable/updatable).
+     * LAZY: loading a user does not load its organization until it is actually accessed.
      */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "organization_id", nullable = false, updatable = false,
+    @JoinColumn(name = "organization_id", nullable = false, insertable = false, updatable = false,
             foreignKey = @ForeignKey(name = "fk_users_organization"))
     private Organization organization;
 
@@ -67,7 +72,8 @@ public class User extends BaseEntity {
 
     public User(Organization organization, String email, String firstName, String lastName,
                 UserRole role, String passwordHash) {
-        this.organization = organization;
+        super(organization.getId());   // the tenant: written to organization_id
+        this.organization = organization; // in-memory view for this persistence context
         this.email = email;
         this.firstName = firstName;
         this.lastName = lastName;

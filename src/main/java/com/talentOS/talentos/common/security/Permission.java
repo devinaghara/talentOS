@@ -22,6 +22,8 @@ public enum Permission {
     ORGANIZATION_VIEW,
     /** Rename my organization. */
     ORGANIZATION_MANAGE,
+    /** Read my organization's audit log (who did what, failed logins, token-theft signals). */
+    AUDIT_LOG_VIEW,
 
     // ---- Platform permissions: across all tenants, never held by tenant roles --------------
 

@@ -1,5 +1,6 @@
 package com.talentOS.talentos.user.entity;
 
+import static com.talentOS.talentos.common.security.Permission.AUDIT_LOG_VIEW;
 import static com.talentOS.talentos.common.security.Permission.ORGANIZATION_MANAGE;
 import static com.talentOS.talentos.common.security.Permission.ORGANIZATION_VIEW;
 import static com.talentOS.talentos.common.security.Permission.USER_MANAGE;
@@ -22,7 +23,7 @@ import com.talentOS.talentos.common.security.Permission;
  */
 public enum UserRole {
 
-    ORG_ADMIN(USER_VIEW, USER_MANAGE, ORGANIZATION_VIEW, ORGANIZATION_MANAGE),
+    ORG_ADMIN(USER_VIEW, USER_MANAGE, ORGANIZATION_VIEW, ORGANIZATION_MANAGE, AUDIT_LOG_VIEW),
     RECRUITER(USER_VIEW, ORGANIZATION_VIEW),
     HIRING_MANAGER(USER_VIEW, ORGANIZATION_VIEW),
     INTERVIEWER(USER_VIEW, ORGANIZATION_VIEW);

@@ -1,6 +1,7 @@
 package com.talentOS.talentos.auth.service;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,6 +12,9 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.talentOS.talentos.audit.entity.AuditAction;
+import com.talentOS.talentos.audit.entity.AuditTarget;
+import com.talentOS.talentos.audit.service.AuditService;
 import com.talentOS.talentos.auth.dto.AuthResponse;
 import com.talentOS.talentos.auth.dto.CurrentUserResponse;
 import com.talentOS.talentos.auth.dto.LoginRequest;
@@ -43,19 +47,22 @@ public class AuthService {
     private final AuthenticationManager authenticationManager;
     private final AccessTokenService accessTokenService;
     private final RefreshTokenService refreshTokenService;
+    private final AuditService auditService;
 
     public AuthService(OrganizationService organizationService,
                        UserService userService,
                        UserRepository userRepository,
                        AuthenticationManager authenticationManager,
                        AccessTokenService accessTokenService,
-                       RefreshTokenService refreshTokenService) {
+                       RefreshTokenService refreshTokenService,
+                       AuditService auditService) {
         this.organizationService = organizationService;
         this.userService = userService;
         this.userRepository = userRepository;
         this.authenticationManager = authenticationManager;
         this.accessTokenService = accessTokenService;
         this.refreshTokenService = refreshTokenService;
+        this.auditService = auditService;
     }
 
     /**
@@ -68,6 +75,8 @@ public class AuthService {
         User owner = userService.createOrganizationOwner(organization, request.email(),
                 request.firstName(), request.lastName(), request.password());
         log.info("Registered organization {} with owner {}", organization.getId(), owner.getId());
+        auditService.recordAs(owner.getId(), AuditAction.ORGANIZATION_REGISTERED, organization.getId(),
+                AuditTarget.organization(organization.getId()), "slug=" + organization.getSlug());
         return issueTokens(owner);
     }
 
@@ -80,6 +89,7 @@ public class AuthService {
         } catch (AuthenticationException ex) {
             // Wrong password, unknown email, disabled user, suspended org: same answer for all.
             log.info("Login failed: {}", ex.getClass().getSimpleName());
+            auditFailedLogin(request.email(), ex);
             throw new ApiException(ErrorCode.UNAUTHORIZED, "Invalid email or password");
         }
 
@@ -89,6 +99,8 @@ public class AuthService {
         IssuedAccessToken accessToken = accessTokenService.issue(principal.userId(), principal.organizationId(), principal.role());
         IssuedRefreshToken refreshToken = refreshTokenService.issueForNewSession(user);
         log.info("User {} logged in", principal.userId());
+        auditService.recordAs(principal.userId(), AuditAction.LOGIN_SUCCEEDED, principal.organizationId(),
+                AuditTarget.user(principal.userId()), null);
         return toResponse(accessToken, refreshToken);
     }
 
@@ -119,8 +131,21 @@ public class AuthService {
 
     // ---- helpers --------------------------------------------------------------------------
 
+    /**
+     * The login transaction is about to roll back, so the entry is written in its own transaction.
+     * If the email belongs to a user, the event is attributed to that user's organization, so its
+     * ORG_ADMIN can see attacks on their members. The attempted email itself is never stored.
+     */
+    private void auditFailedLogin(String rawEmail, AuthenticationException ex) {
+        Optional<User> target = userRepository.findByEmailWithOrganization(UserCredentialRules.normalizeEmail(rawEmail));
+        auditService.recordFailure(null, AuditAction.LOGIN_FAILED,
+                target.map(User::getOrganizationId).orElse(null),
+                target.map(user -> AuditTarget.user(user.getId())).orElse(null),
+                "reason=" + ex.getClass().getSimpleName());
+    }
+
     private AuthResponse issueTokens(User user) {
-        IssuedAccessToken accessToken = accessTokenService.issue(user.getId(), user.getOrganization().getId(), user.getRole().name());
+        IssuedAccessToken accessToken = accessTokenService.issue(user.getId(), user.getOrganizationId(), user.getRole().name());
         IssuedRefreshToken refreshToken = refreshTokenService.issueForNewSession(user);
         return toResponse(accessToken, refreshToken);
     }

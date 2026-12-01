@@ -94,6 +94,7 @@ class AuthorizationMatrixIntegrationTest {
                 new Endpoint(HttpMethod.GET, "/api/v1/organizations/current", () -> null, Permission.ORGANIZATION_VIEW),
                 new Endpoint(HttpMethod.PUT, "/api/v1/organizations/current",
                         () -> "{\"name\": \"Matrix Renamed\"}", Permission.ORGANIZATION_MANAGE),
+                new Endpoint(HttpMethod.GET, "/api/v1/audit-logs", () -> null, Permission.AUDIT_LOG_VIEW),
                 new Endpoint(HttpMethod.GET, "/api/v1/organizations", () -> null, Permission.PLATFORM_ORGANIZATION_MANAGE),
                 new Endpoint(HttpMethod.POST, "/api/v1/organizations",
                         () -> "{\"name\": \"Platform " + AuthTestClient.unique() + "\"}", Permission.PLATFORM_ORGANIZATION_MANAGE));

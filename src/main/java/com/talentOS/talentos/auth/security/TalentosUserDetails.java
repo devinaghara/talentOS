@@ -37,7 +37,7 @@ public final class TalentosUserDetails implements UserDetails {
     /** Requires the organization to be loaded (fetch join): it checks the organization's status too. */
     public static TalentosUserDetails from(User user) {
         boolean enabled = user.isActive() && user.getOrganization().getStatus() == OrganizationStatus.ACTIVE;
-        return new TalentosUserDetails(user.getId(), user.getOrganization().getId(), user.getEmail(),
+        return new TalentosUserDetails(user.getId(), user.getOrganizationId(), user.getEmail(),
                 user.getPasswordHash(), user.getRole().name(), enabled);
     }
 

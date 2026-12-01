@@ -7,12 +7,14 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -22,6 +24,7 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 
+import com.talentOS.talentos.audit.service.AuditService;
 import com.talentOS.talentos.common.exception.ApiException;
 import com.talentOS.talentos.common.exception.ConflictException;
 import com.talentOS.talentos.common.exception.ErrorCode;
@@ -41,12 +44,15 @@ class OrganizationServiceTest {
     @Mock
     private OrganizationRepository repository;
 
+    @Mock
+    private AuditService auditService;
+
     private OrganizationService service;
 
     @BeforeEach
     void setUp() {
         Clock clock = Clock.fixed(Instant.parse("2026-10-14T10:00:00Z"), ZoneOffset.UTC);
-        service = new OrganizationService(repository, clock);
+        service = new OrganizationService(repository, clock, auditService);
     }
 
     @Test
@@ -75,11 +81,26 @@ class OrganizationServiceTest {
     void concurrentInsertOfSameSlugBecomesConflict() {
         // Both requests passed existsBySlug; the database unique constraint rejects the second INSERT.
         when(repository.existsBySlug("acme")).thenReturn(false);
-        when(repository.saveAndFlush(any(Organization.class)))
-                .thenThrow(new DataIntegrityViolationException("duplicate key value violates unique constraint"));
+        when(repository.saveAndFlush(any(Organization.class))).thenThrow(violationOf("uk_organizations_slug"));
 
         assertThatThrownBy(() -> service.create(new CreateOrganizationRequest("Acme", "acme")))
                 .isInstanceOf(ConflictException.class);
+    }
+
+    @Test
+    void otherIntegrityViolationsAreNotReportedAsDuplicates() {
+        // e.g. a NOT NULL or foreign-key violation: a bug, not "slug taken". It must surface unchanged.
+        when(repository.existsBySlug("acme")).thenReturn(false);
+        when(repository.saveAndFlush(any(Organization.class))).thenThrow(violationOf("some_other_constraint"));
+
+        assertThatThrownBy(() -> service.create(new CreateOrganizationRequest("Acme", "acme")))
+                .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    /** Shaped like the real thing: Spring's exception wrapping Hibernate's, which names the constraint. */
+    private static DataIntegrityViolationException violationOf(String constraint) {
+        return new DataIntegrityViolationException("could not execute statement",
+                new ConstraintViolationException("duplicate key", new SQLException("23505"), constraint));
     }
 
     @Test

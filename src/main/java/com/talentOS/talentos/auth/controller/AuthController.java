@@ -26,6 +26,7 @@ import com.talentOS.talentos.auth.dto.RegisterRequest;
 import com.talentOS.talentos.auth.service.AuthService;
 import com.talentOS.talentos.common.exception.ApiErrorResponse;
 import com.talentOS.talentos.common.security.AuthenticatedUser;
+import com.talentOS.talentos.common.tenant.TenantContext;
 
 @Tag(name = "Auth", description = "Registration, login, token refresh and logout")
 @RestController
@@ -33,10 +34,17 @@ import com.talentOS.talentos.common.security.AuthenticatedUser;
 public class AuthController {
 
     private final AuthService authService;
+    private final TenantContext tenantContext;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, TenantContext tenantContext) {
         this.authService = authService;
+        this.tenantContext = tenantContext;
     }
+
+    // register, login, refresh and logout run before the caller is authenticated, so there is no tenant yet,
+    // and they must look users up across all organizations (by email or by refresh token). They are the only
+    // flows that run as ROOT, and only through this explicit scope, entered BEFORE the service's
+    // @Transactional method opens its Hibernate Session (the tenant is fixed when the Session opens).
 
     @Operation(summary = "Sign up: create an organization and its first ORG_ADMIN, and log in")
     @SecurityRequirements // public: no bearer token required
@@ -47,7 +55,7 @@ public class AuthController {
             content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     @PostMapping("/register")
     public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(request));
+        return ResponseEntity.status(HttpStatus.CREATED).body(tenantContext.runAsRoot(() -> authService.register(request)));
     }
 
     @Operation(summary = "Log in with email and password")
@@ -59,7 +67,7 @@ public class AuthController {
             content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     @PostMapping("/login")
     public AuthResponse login(@Valid @RequestBody LoginRequest request) {
-        return authService.login(request);
+        return tenantContext.runAsRoot(() -> authService.login(request));
     }
 
     @Operation(summary = "Exchange a refresh token for a new token pair (the old refresh token stops working)")
@@ -71,7 +79,7 @@ public class AuthController {
             content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     @PostMapping("/refresh")
     public AuthResponse refresh(@Valid @RequestBody RefreshTokenRequest request) {
-        return authService.refresh(request.refreshToken());
+        return tenantContext.runAsRoot(() -> authService.refresh(request.refreshToken()));
     }
 
     @Operation(summary = "Log out: revoke this session's refresh tokens")
@@ -81,7 +89,7 @@ public class AuthController {
             content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     @PostMapping("/logout")
     public ResponseEntity<Void> logout(@Valid @RequestBody RefreshTokenRequest request) {
-        authService.logout(request.refreshToken());
+        tenantContext.runAsRoot(() -> authService.logout(request.refreshToken()));
         return ResponseEntity.noContent().build();
     }
 
