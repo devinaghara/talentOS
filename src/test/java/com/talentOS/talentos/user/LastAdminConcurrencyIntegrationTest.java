@@ -56,6 +56,7 @@ class LastAdminConcurrencyIntegrationTest {
                                 {"email": "%s", "firstName": "Bob", "lastName": "B", "role": "ORG_ADMIN", "password": "%s"}
                                 """.formatted(bobEmail, AuthTestClient.PASSWORD)))
                 .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString(), "$.id");
+        auth.verifyEmail(bobEmail);
         Session bob = auth.login(bobEmail, AuthTestClient.PASSWORD);
         String aliceId = JsonPath.read(mockMvc.perform(get("/api/v1/auth/me").header(HttpHeaders.AUTHORIZATION, alice.bearer()))
                 .andReturn().getResponse().getContentAsString(), "$.id");

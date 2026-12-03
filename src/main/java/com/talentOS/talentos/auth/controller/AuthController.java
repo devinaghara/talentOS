@@ -23,6 +23,7 @@ import com.talentOS.talentos.auth.dto.CurrentUserResponse;
 import com.talentOS.talentos.auth.dto.LoginRequest;
 import com.talentOS.talentos.auth.dto.RefreshTokenRequest;
 import com.talentOS.talentos.auth.dto.RegisterRequest;
+import com.talentOS.talentos.auth.dto.RegistrationResponse;
 import com.talentOS.talentos.auth.service.AuthService;
 import com.talentOS.talentos.common.exception.ApiErrorResponse;
 import com.talentOS.talentos.common.security.AuthenticatedUser;
@@ -46,15 +47,16 @@ public class AuthController {
     // flows that run as ROOT, and only through this explicit scope, entered BEFORE the service's
     // @Transactional method opens its Hibernate Session (the tenant is fixed when the Session opens).
 
-    @Operation(summary = "Sign up: create an organization and its first ORG_ADMIN, and log in")
+    @Operation(summary = "Sign up: create an organization and its first ORG_ADMIN, and email a verification link",
+            description = "No tokens are returned: the owner verifies their email (POST /auth/verify-email), then logs in.")
     @SecurityRequirements // public: no bearer token required
-    @ApiResponse(responseCode = "201", description = "Organization and owner created; tokens returned")
+    @ApiResponse(responseCode = "201", description = "Organization and owner created; verification email on its way")
     @ApiResponse(responseCode = "409", description = "Email or organization slug already taken",
             content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     @ApiResponse(responseCode = "400", description = "Validation failed (one entry per invalid field)",
             content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     @PostMapping("/register")
-    public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
+    public ResponseEntity<RegistrationResponse> register(@Valid @RequestBody RegisterRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(tenantContext.runAsRoot(() -> authService.register(request)));
     }
 
@@ -62,6 +64,8 @@ public class AuthController {
     @SecurityRequirements
     @ApiResponse(responseCode = "200", description = "Tokens issued")
     @ApiResponse(responseCode = "401", description = "Invalid email or password (same message for every failure reason)",
+            content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
+    @ApiResponse(responseCode = "403", description = "EMAIL_NOT_VERIFIED: password correct, email not verified yet",
             content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))
     @ApiResponse(responseCode = "400", description = "Validation failed (one entry per invalid field)",
             content = @Content(schema = @Schema(implementation = ApiErrorResponse.class)))

@@ -15,6 +15,8 @@ public record UserResponse(
         String lastName,
         UserRole role,
         UserStatus status,
+        /** false until the member clicks the link in their verification email; until then they cannot log in. */
+        boolean emailVerified,
         Instant createdAt,
         Instant updatedAt
 ) {

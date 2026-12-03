@@ -37,6 +37,10 @@ class EndpointAuthorizationCoverageTest {
             "POST /api/v1/auth/login",
             "POST /api/v1/auth/refresh",
             "POST /api/v1/auth/logout",
+            "POST /api/v1/auth/verify-email",
+            "POST /api/v1/auth/verify-email/resend",
+            "POST /api/v1/auth/password-reset",
+            "POST /api/v1/auth/password-reset/confirm",
             "GET /api/v1/health",
             // any authenticated caller, by design: "who am I" must work for every role
             "GET /api/v1/auth/me");

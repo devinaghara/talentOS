@@ -61,8 +61,12 @@ class OpenApiDocumentationTest {
         Map<String, Object> me = JsonPath.read(spec, "$.paths['/api/v1/auth/me'].get.responses");
         assertThat(me.keySet()).contains("200", "401").doesNotContain("403");
 
-        Map<String, Object> login = JsonPath.read(spec, "$.paths['/api/v1/auth/login'].post.responses");
-        assertThat(login.keySet()).doesNotContain("403");
+        // Public endpoints never get the generic "role not allowed" 403...
+        Map<String, Object> refresh = JsonPath.read(spec, "$.paths['/api/v1/auth/refresh'].post.responses");
+        assertThat(refresh.keySet()).doesNotContain("403");
+        // ...login only has its own, specific 403 (correct password, email not verified yet).
+        String login403 = JsonPath.read(spec, "$.paths['/api/v1/auth/login'].post.responses['403'].description");
+        assertThat(login403).contains("EMAIL_NOT_VERIFIED").doesNotContain("role");
 
         List<Object> healthSecurity = JsonPath.read(spec, "$.paths['/api/v1/health'].get.security");
         assertThat(healthSecurity).as("health is public").isEmpty();

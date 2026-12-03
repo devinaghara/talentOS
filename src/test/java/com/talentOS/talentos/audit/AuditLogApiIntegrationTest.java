@@ -52,7 +52,6 @@ class AuditLogApiIntegrationTest {
 
     @Test
     void sensitiveActionsAreRecordedWithActorAndTarget() throws Exception {
-        auth.login(adminEmail, AuthTestClient.PASSWORD); // registration logs in directly; this is a real login
         String memberId = createMember("member-" + id + "@audit.com", "RECRUITER");
         mockMvc.perform(put("/api/v1/users/" + memberId).header(HttpHeaders.AUTHORIZATION, admin.bearer())
                         .contentType(MediaType.APPLICATION_JSON)
@@ -64,7 +63,8 @@ class AuditLogApiIntegrationTest {
         List<Map<String, Object>> entries = entries(admin, null);
 
         assertThat(entries).extracting(e -> e.get("action"))
-                .contains("ORGANIZATION_REGISTERED", "LOGIN_SUCCEEDED", "USER_CREATED", "USER_UPDATED", "USER_DISABLED");
+                .contains("ORGANIZATION_REGISTERED", "EMAIL_VERIFIED", "LOGIN_SUCCEEDED", "USER_CREATED", "USER_UPDATED",
+                        "USER_DISABLED");
         Map<String, Object> roleChange = single(entries, "USER_UPDATED");
         assertThat(roleChange).containsEntry("actorUserId", adminId)
                 .containsEntry("targetType", "USER")

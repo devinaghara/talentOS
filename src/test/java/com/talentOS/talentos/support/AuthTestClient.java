@@ -31,11 +31,40 @@ public final class AuthTestClient {
         return "Bearer " + accessToken;
     }
 
+    /** The full happy path a new customer goes through: sign up → click the emailed link → log in. */
     public Session register(String organizationName, String email) throws Exception {
-        String body = registerRaw(organizationName, email)
-                .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
-        return Session.from(body);
+        registerRaw(organizationName, email).andExpect(status().isCreated());
+        verifyEmail(email);
+        return login(email, PASSWORD);
+    }
+
+    /** "Clicks" the verification link from the newest verification email sent to this address. */
+    public void verifyEmail(String email) throws Exception {
+        verifyEmailRaw(TestMailbox.takeToken(email, TestMailbox.Kind.VERIFICATION)).andExpect(status().isNoContent());
+    }
+
+    public ResultActions verifyEmailRaw(String token) throws Exception {
+        return mockMvc.perform(post("/api/v1/auth/verify-email").contentType(MediaType.APPLICATION_JSON).content("""
+                {"token": "%s"}
+                """.formatted(token)));
+    }
+
+    public ResultActions requestPasswordResetRaw(String email) throws Exception {
+        return mockMvc.perform(post("/api/v1/auth/password-reset").contentType(MediaType.APPLICATION_JSON).content("""
+                {"email": "%s"}
+                """.formatted(email)));
+    }
+
+    public ResultActions resendVerificationRaw(String email) throws Exception {
+        return mockMvc.perform(post("/api/v1/auth/verify-email/resend").contentType(MediaType.APPLICATION_JSON).content("""
+                {"email": "%s"}
+                """.formatted(email)));
+    }
+
+    public ResultActions confirmPasswordResetRaw(String token, String newPassword) throws Exception {
+        return mockMvc.perform(post("/api/v1/auth/password-reset/confirm").contentType(MediaType.APPLICATION_JSON).content("""
+                {"token": "%s", "newPassword": "%s"}
+                """.formatted(token, newPassword)));
     }
 
     public ResultActions registerRaw(String organizationName, String email) throws Exception {

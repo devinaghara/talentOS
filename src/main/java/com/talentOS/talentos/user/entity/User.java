@@ -1,5 +1,7 @@
 package com.talentOS.talentos.user.entity;
 
+import java.time.Instant;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -66,6 +68,13 @@ public class User extends TenantScopedEntity {
     @Column(name = "status", nullable = false, length = 20)
     private UserStatus status;
 
+    /**
+     * When the user proved they own {@link #email} (clicked a verification or password-reset link).
+     * null = not verified: login is refused. A timestamp instead of a boolean keeps the "when" for audits/support.
+     */
+    @Column(name = "email_verified_at")
+    private Instant emailVerifiedAt;
+
     protected User() {
         // for JPA
     }
@@ -103,6 +112,26 @@ public class User extends TenantScopedEntity {
             throw new BusinessRuleException("User is already active");
         }
         this.status = UserStatus.ACTIVE;
+    }
+
+    /** Idempotent: the first verification time is kept. */
+    public void markEmailVerified(Instant now) {
+        if (emailVerifiedAt == null) {
+            emailVerifiedAt = now;
+        }
+    }
+
+    public boolean isEmailVerified() {
+        return emailVerifiedAt != null;
+    }
+
+    /** Takes an already-encoded hash: the entity never sees a raw password. */
+    public void changePasswordHash(String newPasswordHash) {
+        this.passwordHash = newPasswordHash;
+    }
+
+    public Instant getEmailVerifiedAt() {
+        return emailVerifiedAt;
     }
 
     public boolean isActive() {

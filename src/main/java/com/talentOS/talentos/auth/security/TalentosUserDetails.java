@@ -23,22 +23,33 @@ public final class TalentosUserDetails implements UserDetails {
     private final String passwordHash;
     private final String role;
     private final boolean enabled;
+    private final boolean emailVerified;
 
     private TalentosUserDetails(UUID userId, UUID organizationId, String email, String passwordHash,
-                                String role, boolean enabled) {
+                                String role, boolean enabled, boolean emailVerified) {
         this.userId = userId;
         this.organizationId = organizationId;
         this.email = email;
         this.passwordHash = passwordHash;
         this.role = role;
         this.enabled = enabled;
+        this.emailVerified = emailVerified;
     }
 
     /** Requires the organization to be loaded (fetch join): it checks the organization's status too. */
     public static TalentosUserDetails from(User user) {
         boolean enabled = user.isActive() && user.getOrganization().getStatus() == OrganizationStatus.ACTIVE;
         return new TalentosUserDetails(user.getId(), user.getOrganizationId(), user.getEmail(),
-                user.getPasswordHash(), user.getRole().name(), enabled);
+                user.getPasswordHash(), user.getRole().name(), enabled, user.isEmailVerified());
+    }
+
+    /**
+     * Deliberately NOT mapped to isEnabled(): Spring checks isEnabled() BEFORE the password, so an
+     * "unverified" answer there would tell anyone typing a random password that the account exists.
+     * AuthService checks this only AFTER the password was proven correct.
+     */
+    public boolean emailVerified() {
+        return emailVerified;
     }
 
     public UUID userId() {

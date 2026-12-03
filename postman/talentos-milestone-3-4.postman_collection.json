@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "TalentOS - Milestones 3 & 4 (Users + Authentication)",
-    "description": "Run the whole collection in order with the Collection Runner: each folder uses tokens and ids saved by the previous ones.\n\nRequests send `Authorization: Bearer {{accessToken}}` by default (set on the collection's Authorization tab). Public auth endpoints use No Auth; member / other-tenant requests override the token.\n\nFolder 5 needs the collection variable `jwtSecret` = your local JWT_SECRET. Set it as a CURRENT value only, never as an initial value, so it is never exported or synced. Without it, folder 5 is skipped.",
+    "description": "Run the whole collection in order with the Collection Runner: each folder uses tokens and ids saved by the previous ones.\n\nRequests send `Authorization: Bearer {{accessToken}}` by default (set on the collection's Authorization tab). Public auth endpoints use No Auth; member / other-tenant requests override the token.\n\nFolder 5 needs the collection variable `jwtSecret` = your local JWT_SECRET. Set it as a CURRENT value only, never as an initial value, so it is never exported or synced. Without it, folder 5 is skipped.\n\nSince 4.9 registration returns no tokens: every new account (owner or member) must verify its email first. The \"Read â€¦ email (Mailpit)\" requests fetch the email from Mailpit's API (variable `mailpitUrl`, default http://localhost:8025) and extract the token from the link, exactly like a user clicking it. Run Mailpit locally and leave MAIL_HOST/MAIL_PORT at their defaults (localhost:1025).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -57,7 +57,7 @@
               }
             ],
             "url": "{{baseUrl}}/auth/register",
-            "description": "Creates organization 'Acme <runId>' and its first user (ORG_ADMIN), and logs them in.",
+            "description": "Creates organization 'Acme <runId>' and its first ORG_ADMIN. No tokens: a verification email is sent.",
             "auth": {
               "type": "noauth"
             },
@@ -85,6 +85,186 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test(\"No session yet: verify your email first\", () => {",
+                  "    pm.expect(body.nextStep).to.eql(\"VERIFY_EMAIL\");",
+                  "    pm.expect(body).to.not.have.any.keys(\"accessToken\", \"refreshToken\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1a. Login before verifying -> 403 EMAIL_NOT_VERIFIED",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{password}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"403 EMAIL_NOT_VERIFIED (only because the password was correct)\", () => {",
+                  "    pm.response.to.have.status(403);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"EMAIL_NOT_VERIFIED\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1b. Read the verification email (Mailpit)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{mailpitUrl}}/api/v1/search?query={{mailQuery}}",
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Reads the email from Mailpit (local SMTP inbox, http://localhost:8025). This is what the user does by opening their inbox."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Emails are sent asynchronously after commit: give delivery a moment.",
+                  "const email = pm.collectionVariables.get(\"adminEmail\");",
+                  "pm.variables.set(\"mailQuery\", encodeURIComponent(`to:\"${email}\" subject:\"Verify your email\"`));",
+                  "setTimeout(() => {}, 1500);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Mailpit answered (is Mailpit running on {{mailpitUrl}}?)\", () => pm.response.to.have.status(200));",
+                  "const found = pm.response.json().messages || [];",
+                  "pm.test(\"A 'Verify your emailâ€¦' email arrived\", () => pm.expect(found.length).to.be.above(0));",
+                  "if (found.length) {",
+                  "    // Newest first. Fetch the full message to read the link in its text body.",
+                  "    pm.sendRequest(`${pm.collectionVariables.get(\"mailpitUrl\")}/api/v1/message/${found[0].ID}`, (err, res) => {",
+                  "        const match = /[?&]token=([A-Za-z0-9_-]+)/.exec(res.json().Text || \"\");",
+                  "        pm.test(\"Email contains a link with a token\", () => pm.expect(match).to.not.be.null);",
+                  "        if (match) pm.collectionVariables.set(\"verifyToken\", match[1]);",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1c. Verify email (the link)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/verify-email",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{verifyToken}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"204: email verified\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1d. Same link again -> 400 INVALID_ACCOUNT_TOKEN",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/verify-email",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{verifyToken}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400: links work once\", () => {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"INVALID_ACCOUNT_TOKEN\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1e. Login (verified now)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{password}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
                   "const auth = pm.response.json();",
                   "pm.test(\"AuthResponse: Bearer token valid for 15 minutes\", () => {",
                   "    pm.expect(auth.tokenType).to.eql(\"Bearer\");",
@@ -490,6 +670,7 @@
                   "    pm.expect(u).to.not.have.any.keys('password', 'passwordHash');",
                   "});",
                   "pm.test(\"Location header\", () => pm.expect(pm.response.headers.get(\"Location\")).to.include(\"/users/\" + u.id));",
+                  "pm.test(\"Not verified yet\", () => pm.expect(u.emailVerified).to.eql(false));",
                   "pm.collectionVariables.set(\"recruiterId\", u.id);"
                 ]
               }
@@ -563,6 +744,82 @@
                 "exec": [
                   "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
                   "pm.test(\"Role changed\", () => pm.expect(pm.response.json().role).to.eql(\"HIRING_MANAGER\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4a. Read the member's verification email (Mailpit)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{mailpitUrl}}/api/v1/search?query={{mailQuery}}",
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Reads the email from Mailpit (local SMTP inbox, http://localhost:8025). This is what the user does by opening their inbox."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Emails are sent asynchronously after commit: give delivery a moment.",
+                  "const email = pm.collectionVariables.get(\"recruiterEmail\");",
+                  "pm.variables.set(\"mailQuery\", encodeURIComponent(`to:\"${email}\" subject:\"Verify your email\"`));",
+                  "setTimeout(() => {}, 1500);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Mailpit answered (is Mailpit running on {{mailpitUrl}}?)\", () => pm.response.to.have.status(200));",
+                  "const found = pm.response.json().messages || [];",
+                  "pm.test(\"A 'Verify your emailâ€¦' email arrived\", () => pm.expect(found.length).to.be.above(0));",
+                  "if (found.length) {",
+                  "    // Newest first. Fetch the full message to read the link in its text body.",
+                  "    pm.sendRequest(`${pm.collectionVariables.get(\"mailpitUrl\")}/api/v1/message/${found[0].ID}`, (err, res) => {",
+                  "        const match = /[?&]token=([A-Za-z0-9_-]+)/.exec(res.json().Text || \"\");",
+                  "        pm.test(\"Email contains a link with a token\", () => pm.expect(match).to.not.be.null);",
+                  "        if (match) pm.collectionVariables.set(\"verifyToken\", match[1]);",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4b. Member verifies their email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/verify-email",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{verifyToken}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"204: email verified\", () => pm.response.to.have.status(204));"
                 ]
               }
             }
@@ -845,7 +1102,92 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"organizationName\": \"Globex {{runId}}\",\n  \"firstName\": \"Gita\",\n  \"lastName\": \"Rao\",\n  \"email\": \"gita.{{runId}}@globex.test\",\n  \"password\": \"{{password}}\"\n}"
+              "raw": "{\n  \"organizationName\": \"Globex {{runId}}\",\n  \"firstName\": \"Gita\",\n  \"lastName\": \"Rao\",\n  \"email\": \"{{otherEmail}}\",\n  \"password\": \"{{password}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set(\"otherEmail\", `gita.${pm.collectionVariables.get(\"runId\")}@globex.test`);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1a. Read Globex's verification email (Mailpit)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{mailpitUrl}}/api/v1/search?query={{mailQuery}}",
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Reads the email from Mailpit (local SMTP inbox, http://localhost:8025). This is what the user does by opening their inbox."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Emails are sent asynchronously after commit: give delivery a moment.",
+                  "const email = pm.collectionVariables.get(\"otherEmail\");",
+                  "pm.variables.set(\"mailQuery\", encodeURIComponent(`to:\"${email}\" subject:\"Verify your email\"`));",
+                  "setTimeout(() => {}, 1500);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Mailpit answered (is Mailpit running on {{mailpitUrl}}?)\", () => pm.response.to.have.status(200));",
+                  "const found = pm.response.json().messages || [];",
+                  "pm.test(\"A 'Verify your emailâ€¦' email arrived\", () => pm.expect(found.length).to.be.above(0));",
+                  "if (found.length) {",
+                  "    // Newest first. Fetch the full message to read the link in its text body.",
+                  "    pm.sendRequest(`${pm.collectionVariables.get(\"mailpitUrl\")}/api/v1/message/${found[0].ID}`, (err, res) => {",
+                  "        const match = /[?&]token=([A-Za-z0-9_-]+)/.exec(res.json().Text || \"\");",
+                  "        pm.test(\"Email contains a link with a token\", () => pm.expect(match).to.not.be.null);",
+                  "        if (match) pm.collectionVariables.set(\"verifyToken\", match[1]);",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1b. Globex admin verifies their email",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/verify-email",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{verifyToken}}\"\n}"
             }
           },
           "event": [
@@ -854,7 +1196,38 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"204: email verified\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "1c. Globex admin logs in",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{otherEmail}}\",\n  \"password\": \"{{password}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
                   "const auth = pm.response.json();",
                   "pm.test(\"AuthResponse: Bearer token valid for 15 minutes\", () => {",
                   "    pm.expect(auth.tokenType).to.eql(\"Bearer\");",
@@ -1685,6 +2058,318 @@
           ]
         }
       ]
+    },
+    {
+      "name": "6. Password reset (needs Mailpit)",
+      "item": [
+        {
+          "name": "1. Forgot password, unknown email -> 202 (no account discovery)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/password-reset",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"nobody.{{runId}}@acme.test\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"202 whatever the address\", () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Forgot password, real admin -> 202",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/password-reset",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"202, same as for an unknown address\", () => pm.response.to.have.status(202));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Read the reset email (Mailpit)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{mailpitUrl}}/api/v1/search?query={{mailQuery}}",
+            "auth": {
+              "type": "noauth"
+            },
+            "description": "Reads the email from Mailpit (local SMTP inbox, http://localhost:8025). This is what the user does by opening their inbox."
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Emails are sent asynchronously after commit: give delivery a moment.",
+                  "const email = pm.collectionVariables.get(\"adminEmail\");",
+                  "pm.variables.set(\"mailQuery\", encodeURIComponent(`to:\"${email}\" subject:\"Reset your\"`));",
+                  "setTimeout(() => {}, 1500);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Mailpit answered (is Mailpit running on {{mailpitUrl}}?)\", () => pm.response.to.have.status(200));",
+                  "const found = pm.response.json().messages || [];",
+                  "pm.test(\"A 'Reset yourâ€¦' email arrived\", () => pm.expect(found.length).to.be.above(0));",
+                  "if (found.length) {",
+                  "    // Newest first. Fetch the full message to read the link in its text body.",
+                  "    pm.sendRequest(`${pm.collectionVariables.get(\"mailpitUrl\")}/api/v1/message/${found[0].ID}`, (err, res) => {",
+                  "        const match = /[?&]token=([A-Za-z0-9_-]+)/.exec(res.json().Text || \"\");",
+                  "        pm.test(\"Email contains a link with a token\", () => pm.expect(match).to.not.be.null);",
+                  "        if (match) pm.collectionVariables.set(\"resetToken\", match[1]);",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Too-short new password -> 400 (link NOT spent)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/password-reset/confirm",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{resetToken}}\",\n  \"newPassword\": \"short\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 VALIDATION_ERROR\", () => {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"VALIDATION_ERROR\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5. Set the new password -> 204",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/password-reset/confirm",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{resetToken}}\",\n  \"newPassword\": \"{{newPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"204: password changed, every session signed out\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6. Old refresh token -> 401 (signed out everywhere)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/refresh",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7. Old password -> 401",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{password}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"401\", () => pm.response.to.have.status(401));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "8. New password -> 200",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/login",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{newPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "const auth = pm.response.json();",
+                  "pm.test(\"AuthResponse: Bearer token valid for 15 minutes\", () => {",
+                  "    pm.expect(auth.tokenType).to.eql(\"Bearer\");",
+                  "    pm.expect(auth.expiresIn).to.eql(900);",
+                  "    pm.expect(auth.accessToken.split('.')).to.have.lengthOf(3);",
+                  "});",
+                  "pm.collectionVariables.set(\"accessToken\", auth.accessToken);",
+                  "pm.collectionVariables.set(\"refreshToken\", auth.refreshToken);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9. Same reset link again -> 400",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/auth/password-reset/confirm",
+            "auth": {
+              "type": "noauth"
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"{{resetToken}}\",\n  \"newPassword\": \"{{newPassword}}\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"400 INVALID_ACCOUNT_TOKEN\", () => {",
+                  "    pm.response.to.have.status(400);",
+                  "    pm.expect(pm.response.json().code).to.eql(\"INVALID_ACCOUNT_TOKEN\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ],
   "event": [
@@ -1786,6 +2471,26 @@
     },
     {
       "key": "superAdminToken",
+      "value": ""
+    },
+    {
+      "key": "mailpitUrl",
+      "value": "http://localhost:8025"
+    },
+    {
+      "key": "verifyToken",
+      "value": ""
+    },
+    {
+      "key": "resetToken",
+      "value": ""
+    },
+    {
+      "key": "newPassword",
+      "value": "a-brand-new-passphrase"
+    },
+    {
+      "key": "otherEmail",
       "value": ""
     }
   ]

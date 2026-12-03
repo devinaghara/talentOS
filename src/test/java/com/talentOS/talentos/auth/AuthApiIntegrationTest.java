@@ -56,13 +56,19 @@ class AuthApiIntegrationTest {
     }
 
     @Test
-    void registerCreatesOrganizationAndOwnerAndLogsIn() throws Exception {
-        String body = auth.registerRaw("Acme " + id, "Owner." + id + "@Acme.COM")
+    void registerCreatesOrganizationAndOwnerThenVerifiedOwnerCanLogIn() throws Exception {
+        auth.registerRaw("Acme " + id, "Owner." + id + "@Acme.COM")
                 .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.email").value("owner." + id + "@acme.com"))
+                .andExpect(jsonPath("$.nextStep").value("VERIFY_EMAIL"))
+                .andExpect(jsonPath("$.accessToken").doesNotExist()) // no session before verification
+                .andExpect(jsonPath("$.refreshToken").doesNotExist());
+
+        auth.verifyEmail("owner." + id + "@acme.com");
+        String body = auth.loginRaw("owner." + id + "@acme.com", AuthTestClient.PASSWORD)
+                .andExpect(status().isOk())
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
                 .andExpect(jsonPath("$.expiresIn").value(900))
-                .andExpect(jsonPath("$.accessToken").isNotEmpty())
-                .andExpect(jsonPath("$.refreshToken").isNotEmpty())
                 .andReturn().getResponse().getContentAsString();
         Session session = Session.from(body);
 

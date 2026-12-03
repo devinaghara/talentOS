@@ -47,7 +47,10 @@ public class SecurityConfig {
                         // Public: authentication endpoints (they authenticate via credentials / refresh token in the body)
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/auth/register", "/api/v1/auth/login",
-                                "/api/v1/auth/refresh", "/api/v1/auth/logout").permitAll()
+                                "/api/v1/auth/refresh", "/api/v1/auth/logout",
+                                // emailed-link flows: the token in the body (or the 202-for-everyone rule) is the protection
+                                "/api/v1/auth/verify-email", "/api/v1/auth/verify-email/resend",
+                                "/api/v1/auth/password-reset", "/api/v1/auth/password-reset/confirm").permitAll()
                         // Public: health, API docs, and the error page (so a 500 isn't turned into a 401)
                         .requestMatchers("/api/v1/health", "/actuator/health/**", "/actuator/info", "/error").permitAll()
                         .requestMatchers("/v3/api-docs", "/v3/api-docs/**", "/v3/api-docs.yaml", "/swagger-ui/**", "/swagger-ui.html").permitAll()

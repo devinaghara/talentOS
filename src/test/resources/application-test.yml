@@ -20,6 +20,9 @@ talentos:
     jwt:
       # Fixed, publicly known key for tests ONLY (base64 of 32+ bytes). Never valid outside tests.
       secret: dGVzdC1vbmx5LWp3dC1zZWNyZXQta2V5LWZvci10YWxlbnRvcy1pbnRlZ3JhdGlvbi10ZXN0cw==
+    account-tokens:
+      # Short, so the cooldown test waits ~1s instead of a minute. Emails go to TestMailbox, never SMTP.
+      resend-cooldown: 1s
 
 logging:
   level:

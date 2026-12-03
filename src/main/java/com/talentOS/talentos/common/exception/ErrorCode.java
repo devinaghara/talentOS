@@ -14,8 +14,12 @@ public enum ErrorCode {
     MALFORMED_REQUEST(HttpStatus.BAD_REQUEST, "Malformed request body"),
     INVALID_PARAMETER(HttpStatus.BAD_REQUEST, "Invalid request parameter"),
     BAD_REQUEST(HttpStatus.BAD_REQUEST, "Bad request"),
+    /** Emailed link unknown, expired, already used or superseded: deliberately one code for all of them. */
+    INVALID_ACCOUNT_TOKEN(HttpStatus.BAD_REQUEST, "This link is invalid or has expired. Please request a new one."),
     UNAUTHORIZED(HttpStatus.UNAUTHORIZED, "Authentication required"),
     FORBIDDEN(HttpStatus.FORBIDDEN, "You do not have permission to perform this action"),
+    /** Correct password, but the email address has not been verified yet. */
+    EMAIL_NOT_VERIFIED(HttpStatus.FORBIDDEN, "Please verify your email address before logging in"),
     RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "Resource not found"),
     ENDPOINT_NOT_FOUND(HttpStatus.NOT_FOUND, "Endpoint not found"),
     METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "HTTP method not supported for this endpoint"),

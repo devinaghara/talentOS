@@ -1,13 +1,7 @@
 package com.talentOS.talentos.auth.service;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.Base64;
-import java.util.HexFormat;
 import java.util.UUID;
 
 import org.slf4j.Logger;
@@ -22,6 +16,7 @@ import com.talentOS.talentos.audit.entity.AuditTarget;
 import com.talentOS.talentos.audit.service.AuditService;
 import com.talentOS.talentos.auth.entity.RefreshToken;
 import com.talentOS.talentos.auth.repository.RefreshTokenRepository;
+import com.talentOS.talentos.auth.security.OpaqueTokens;
 import com.talentOS.talentos.common.security.JwtProperties;
 import com.talentOS.talentos.organization.entity.OrganizationStatus;
 import com.talentOS.talentos.user.entity.User;
@@ -37,13 +32,10 @@ import com.talentOS.talentos.user.event.UserDisabledEvent;
 public class RefreshTokenService {
 
     private static final Logger log = LoggerFactory.getLogger(RefreshTokenService.class);
-    private static final int TOKEN_BYTES = 32; // 256 bits of randomness
-
     private final RefreshTokenRepository refreshTokenRepository;
     private final JwtProperties properties;
     private final Clock clock;
     private final AuditService auditService;
-    private final SecureRandom secureRandom = new SecureRandom();
 
     public RefreshTokenService(RefreshTokenRepository refreshTokenRepository, JwtProperties properties, Clock clock,
                                AuditService auditService) {
@@ -117,29 +109,24 @@ public class RefreshTokenService {
         log.info("User {} disabled; revoked {} refresh token(s)", event.userId(), revoked);
     }
 
+    /** Password reset: every device is signed out. MANDATORY: atomic with the password change. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int revokeAllSessions(UUID userId) {
+        return refreshTokenRepository.revokeAllForUser(userId, Instant.now(clock));
+    }
+
     // ---- helpers --------------------------------------------------------------------------
 
     private IssuedRefreshToken issue(User user, UUID familyId) {
-        byte[] bytes = new byte[TOKEN_BYTES];
-        secureRandom.nextBytes(bytes);
-        String rawToken = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        String rawToken = OpaqueTokens.generate();
         Instant expiresAt = Instant.now(clock).plus(properties.refreshTokenTtl());
 
         refreshTokenRepository.save(new RefreshToken(user, hash(rawToken), familyId, expiresAt));
         return new IssuedRefreshToken(rawToken, expiresAt); // raw value leaves the server exactly once
     }
 
-    /**
-     * SHA-256 (not BCrypt) is right here: the input is 256 random bits, so brute force is impossible,
-     * and a fast deterministic hash lets us look the token up by its hash.
-     */
     static String hash(String rawToken) {
-        try {
-            byte[] digest = MessageDigest.getInstance("SHA-256").digest(rawToken.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest);
-        } catch (NoSuchAlgorithmException ex) {
-            throw new IllegalStateException("SHA-256 not available", ex);
-        }
+        return OpaqueTokens.sha256(rawToken);
     }
 
     public record IssuedRefreshToken(String value, Instant expiresAt) {

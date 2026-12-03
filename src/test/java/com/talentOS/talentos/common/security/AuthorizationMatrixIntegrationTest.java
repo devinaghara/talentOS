@@ -72,6 +72,7 @@ class AuthorizationMatrixIntegrationTest {
             }
             String email = role.name().toLowerCase() + "-" + id + "@matrix.com";
             createUser(adminToken, email, role);
+            auth.verifyEmail(email); // members must verify before their first login
             tokens.put(role, auth.login(email, AuthTestClient.PASSWORD).accessToken());
         }
         targetUserId = JsonPath.read(createUser(adminToken, "target-" + id + "@matrix.com", UserRole.RECRUITER), "$.id");

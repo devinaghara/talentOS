@@ -19,6 +19,7 @@ import com.talentOS.talentos.auth.dto.AuthResponse;
 import com.talentOS.talentos.auth.dto.CurrentUserResponse;
 import com.talentOS.talentos.auth.dto.LoginRequest;
 import com.talentOS.talentos.auth.dto.RegisterRequest;
+import com.talentOS.talentos.auth.dto.RegistrationResponse;
 import com.talentOS.talentos.auth.security.TalentosUserDetails;
 import com.talentOS.talentos.auth.service.AccessTokenService.IssuedAccessToken;
 import com.talentOS.talentos.auth.service.RefreshTokenService.IssuedRefreshToken;
@@ -66,18 +67,21 @@ public class AuthService {
     }
 
     /**
-     * ONE transaction for organization + owner + refresh token. If any step fails (e.g. email already
-     * taken after the organization row was inserted) everything rolls back: no orphan organization.
+     * ONE transaction for organization + owner + verification token. If any step fails (e.g. email already
+     * taken after the organization row was inserted) everything rolls back: no orphan organization, and
+     * no email is sent (it goes out only after commit).
+     *
+     * <p>No tokens are returned: the owner must first verify their email, then log in.
      */
     @Transactional
-    public AuthResponse register(RegisterRequest request) {
+    public RegistrationResponse register(RegisterRequest request) {
         Organization organization = organizationService.createOrganization(request.organizationName(), request.organizationSlug());
         User owner = userService.createOrganizationOwner(organization, request.email(),
                 request.firstName(), request.lastName(), request.password());
         log.info("Registered organization {} with owner {}", organization.getId(), owner.getId());
         auditService.recordAs(owner.getId(), AuditAction.ORGANIZATION_REGISTERED, organization.getId(),
                 AuditTarget.organization(organization.getId()), "slug=" + organization.getSlug());
-        return issueTokens(owner);
+        return RegistrationResponse.verificationPending(owner.getEmail());
     }
 
     @Transactional
@@ -94,6 +98,13 @@ public class AuthService {
         }
 
         TalentosUserDetails principal = (TalentosUserDetails) authentication.getPrincipal();
+        if (!principal.emailVerified()) {
+            // Checked only now, after the password was proven: telling the real owner "verify first"
+            // reveals nothing an attacker without the password could learn.
+            auditService.recordFailure(null, AuditAction.LOGIN_FAILED, principal.organizationId(),
+                    AuditTarget.user(principal.userId()), "reason=EmailNotVerified");
+            throw new ApiException(ErrorCode.EMAIL_NOT_VERIFIED, ErrorCode.EMAIL_NOT_VERIFIED.defaultMessage());
+        }
         // Proxy only (no SELECT): the refresh token row just needs the user's id as foreign key.
         User user = userRepository.getReferenceById(principal.userId());
         IssuedAccessToken accessToken = accessTokenService.issue(principal.userId(), principal.organizationId(), principal.role());
@@ -142,12 +153,6 @@ public class AuthService {
                 target.map(User::getOrganizationId).orElse(null),
                 target.map(user -> AuditTarget.user(user.getId())).orElse(null),
                 "reason=" + ex.getClass().getSimpleName());
-    }
-
-    private AuthResponse issueTokens(User user) {
-        IssuedAccessToken accessToken = accessTokenService.issue(user.getId(), user.getOrganizationId(), user.getRole().name());
-        IssuedRefreshToken refreshToken = refreshTokenService.issueForNewSession(user);
-        return toResponse(accessToken, refreshToken);
     }
 
     private AuthResponse toResponse(IssuedAccessToken accessToken, IssuedRefreshToken refreshToken) {

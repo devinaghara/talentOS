@@ -11,6 +11,9 @@ public enum AuditAction {
     LOGIN_SUCCEEDED(AuditOutcome.SUCCESS),
     LOGIN_FAILED(AuditOutcome.FAILURE),
     REFRESH_TOKEN_REUSE_DETECTED(AuditOutcome.FAILURE),
+    EMAIL_VERIFIED(AuditOutcome.SUCCESS),
+    PASSWORD_RESET_REQUESTED(AuditOutcome.SUCCESS),
+    PASSWORD_RESET_COMPLETED(AuditOutcome.SUCCESS),
 
     // ---- member management ----------------------------------------------------------------
     USER_CREATED(AuditOutcome.SUCCESS),

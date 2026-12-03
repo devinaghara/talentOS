@@ -31,6 +31,7 @@ import com.talentOS.talentos.user.dto.UserResponse;
 import com.talentOS.talentos.user.entity.User;
 import com.talentOS.talentos.user.entity.UserRole;
 import com.talentOS.talentos.user.entity.UserStatus;
+import com.talentOS.talentos.user.event.UserCreatedEvent;
 import com.talentOS.talentos.user.event.UserDisabledEvent;
 import com.talentOS.talentos.user.mapper.UserMapper;
 import com.talentOS.talentos.user.repository.UserRepository;
@@ -148,14 +149,18 @@ public class UserService {
         }
         User user = new User(organization, email, firstName.strip(), lastName.strip(), role,
                 passwordEncoder.encode(rawPassword)); // the raw password is never stored or logged
+        User saved;
         try {
-            return userRepository.saveAndFlush(user);
+            saved = userRepository.saveAndFlush(user);
         } catch (DataIntegrityViolationException ex) {
             if (ConstraintViolations.isViolationOf(ex, "uk_users_email")) {
                 throw emailTaken(); // concurrent registration with the same email: DB unique constraint wins
             }
             throw ex; // anything else is a bug, not a duplicate: let it surface as a 500 and be logged
         }
+        // Synchronous, same transaction: the verification token row commits (or rolls back) with the user.
+        eventPublisher.publishEvent(new UserCreatedEvent(saved.getId()));
+        return saved;
     }
 
     private User findInOrganization(AuthenticatedUser actor, UUID userId) {

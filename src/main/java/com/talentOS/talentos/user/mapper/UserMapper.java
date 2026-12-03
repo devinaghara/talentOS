@@ -18,6 +18,7 @@ public final class UserMapper {
                 user.getLastName(),
                 user.getRole(),
                 user.getStatus(),
+                user.isEmailVerified(),
                 user.getCreatedAt(),
                 user.getUpdatedAt());
     }

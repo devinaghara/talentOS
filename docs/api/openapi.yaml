@@ -671,11 +671,62 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiErrorResponse"
       x-required-permission: PLATFORM_ORGANIZATION_MANAGE
+  /api/v1/auth/verify-email:
+    post:
+      tags:
+      - Auth
+      summary: Verify an email address with the token from the verification link
+      operationId: verifyEmail
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccountTokenRequest"
+        required: true
+      responses:
+        "204":
+          description: Email verified; the user can now log in
+        "400":
+          description: "INVALID_ACCOUNT_TOKEN (unknown, expired, used or superseded\
+            \ link) or validation error"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security: []
+  /api/v1/auth/verify-email/resend:
+    post:
+      tags:
+      - Auth
+      summary: Send a new verification link
+      description: "Always 202, whether or not the address belongs to an unverified\
+        \ account (no account discovery)."
+      operationId: resendVerification
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmailAddressRequest"
+        required: true
+      responses:
+        "202":
+          description: "If the account exists and is unverified, a new link is on\
+            \ its way"
+        "400":
+          description: Validation failed (one entry per invalid field)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security: []
   /api/v1/auth/register:
     post:
       tags:
       - Auth
-      summary: "Sign up: create an organization and its first ORG_ADMIN, and log in"
+      summary: "Sign up: create an organization and its first ORG_ADMIN, and email\
+        \ a verification link"
+      description: "No tokens are returned: the owner verifies their email (POST /auth/verify-email),\
+        \ then logs in."
       operationId: register
       requestBody:
         content:
@@ -685,11 +736,11 @@ paths:
         required: true
       responses:
         "201":
-          description: Organization and owner created; tokens returned
+          description: Organization and owner created; verification email on its way
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AuthResponse"
+                $ref: "#/components/schemas/RegistrationResponse"
         "409":
           description: Email or organization slug already taken
           content:
@@ -731,6 +782,53 @@ paths:
                 $ref: "#/components/schemas/ApiErrorResponse"
         "400":
           description: Validation failed (one entry per invalid field)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security: []
+  /api/v1/auth/password-reset:
+    post:
+      tags:
+      - Auth
+      summary: "Forgot password: email a reset link"
+      description: "Always 202, whether or not the address belongs to an account (no\
+        \ account discovery)."
+      operationId: requestPasswordReset
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmailAddressRequest"
+        required: true
+      responses:
+        "202":
+          description: "If the account exists, a reset link is on its way"
+        "400":
+          description: Validation failed (one entry per invalid field)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      security: []
+  /api/v1/auth/password-reset/confirm:
+    post:
+      tags:
+      - Auth
+      summary: Set a new password with the token from the reset link
+      description: Also verifies the email and signs the user out on every device.
+      operationId: confirmPasswordReset
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordResetConfirmRequest"
+        required: true
+      responses:
+        "204":
+          description: Password changed; log in with the new password
+        "400":
+          description: "INVALID_ACCOUNT_TOKEN, or the new password is invalid"
           content:
             application/json:
               schema:
@@ -779,6 +877,12 @@ paths:
                 $ref: "#/components/schemas/AuthResponse"
         "401":
           description: Invalid email or password (same message for every failure reason)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "403":
+          description: "EMAIL_NOT_VERIFIED: password correct, email not verified yet"
           content:
             application/json:
               schema:
@@ -853,6 +957,9 @@ paths:
           - LOGIN_SUCCEEDED
           - LOGIN_FAILED
           - REFRESH_TOKEN_REUSE_DETECTED
+          - EMAIL_VERIFIED
+          - PASSWORD_RESET_REQUESTED
+          - PASSWORD_RESET_COMPLETED
           - USER_CREATED
           - USER_UPDATED
           - USER_DISABLED
@@ -989,6 +1096,8 @@ components:
           enum:
           - ACTIVE
           - DISABLED
+        emailVerified:
+          type: boolean
         createdAt:
           type: string
           format: date-time
@@ -1084,6 +1193,27 @@ components:
           pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$"
       required:
       - name
+    AccountTokenRequest:
+      type: object
+      properties:
+        token:
+          type: string
+          description: The token from the link in the email
+          example: q3Vx0m7p1bW2...
+          maxLength: 128
+          minLength: 0
+      required:
+      - token
+    EmailAddressRequest:
+      type: object
+      properties:
+        email:
+          type: string
+          example: asha@acme.com
+          maxLength: 254
+          minLength: 0
+      required:
+      - email
     RegisterRequest:
       type: object
       properties:
@@ -1127,6 +1257,30 @@ components:
       - lastName
       - organizationName
       - password
+    RegistrationResponse:
+      type: object
+      properties:
+        email:
+          type: string
+          description: Where the verification link was sent
+          example: asha@acme.com
+        nextStep:
+          type: string
+          description: What the client should show next
+          example: VERIFY_EMAIL
+        message:
+          type: string
+          example: "We sent a verification link to asha@acme.com. Verify your email,\
+            \ then log in."
+    RefreshTokenRequest:
+      type: object
+      properties:
+        refreshToken:
+          type: string
+          maxLength: 200
+          minLength: 0
+      required:
+      - refreshToken
     AuthResponse:
       type: object
       properties:
@@ -1142,15 +1296,24 @@ components:
         refreshTokenExpiresAt:
           type: string
           format: date-time
-    RefreshTokenRequest:
+    PasswordResetConfirmRequest:
       type: object
       properties:
-        refreshToken:
+        token:
           type: string
-          maxLength: 200
+          description: The token from the link in the email
+          example: q3Vx0m7p1bW2...
+          maxLength: 128
           minLength: 0
+        newPassword:
+          type: string
+          example: a-new-long-passphrase
+          maxLength: 72
+          minLength: 8
+          writeOnly: true
       required:
-      - refreshToken
+      - newPassword
+      - token
     LoginRequest:
       type: object
       properties:
@@ -1293,6 +1456,9 @@ components:
           - LOGIN_SUCCEEDED
           - LOGIN_FAILED
           - REFRESH_TOKEN_REUSE_DETECTED
+          - EMAIL_VERIFIED
+          - PASSWORD_RESET_REQUESTED
+          - PASSWORD_RESET_COMPLETED
           - USER_CREATED
           - USER_UPDATED
           - USER_DISABLED

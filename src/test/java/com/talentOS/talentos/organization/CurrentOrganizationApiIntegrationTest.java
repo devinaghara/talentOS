@@ -47,6 +47,7 @@ class CurrentOrganizationApiIntegrationTest {
                                 {"email": "%s", "firstName": "R", "lastName": "C", "role": "RECRUITER", "password": "%s"}
                                 """.formatted(recruiterEmail, AuthTestClient.PASSWORD)))
                 .andExpect(status().isCreated());
+        auth.verifyEmail(recruiterEmail);
         recruiter = auth.login(recruiterEmail, AuthTestClient.PASSWORD);
     }
 

@@ -61,6 +61,7 @@ class UserApiIntegrationTest {
                 .andExpect(jsonPath("$.password").doesNotExist())
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
 
+        auth.verifyEmail(email);
         Session recruiter = auth.login(email, AuthTestClient.PASSWORD);
 
         mockMvc.perform(get("/api/v1/auth/me").header(HttpHeaders.AUTHORIZATION, recruiter.bearer()))
@@ -72,6 +73,7 @@ class UserApiIntegrationTest {
     void membersCanReadButOnlyAdminsCanWrite() throws Exception {
         String email = "reader-" + id + "@acme.com";
         createUser(admin, email, "INTERVIEWER").andExpect(status().isCreated());
+        auth.verifyEmail(email);
         Session interviewer = auth.login(email, AuthTestClient.PASSWORD);
 
         mockMvc.perform(get(USERS).header(HttpHeaders.AUTHORIZATION, interviewer.bearer()))
@@ -143,6 +145,7 @@ class UserApiIntegrationTest {
     void disablingAUserRevokesSessionsAndBlocksLogin() throws Exception {
         String email = "leaver-" + id + "@acme.com";
         String userId = idOf(createUser(admin, email, "RECRUITER").andExpect(status().isCreated()));
+        auth.verifyEmail(email);
         Session leaver = auth.login(email, AuthTestClient.PASSWORD);
 
         mockMvc.perform(post(USERS + "/" + userId + "/disable").header(HttpHeaders.AUTHORIZATION, admin.bearer()))
