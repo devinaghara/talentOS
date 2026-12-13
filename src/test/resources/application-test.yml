@@ -1,19 +1,21 @@
 # Test profile for integration tests (@ActiveProfiles("test")).
-# Uses a separate local database so tests never touch development data.
 # Do NOT name a file plain "application.yml" in src/test/resources: it would shadow the main one.
+#
+# Hermetic on purpose: no .env import. Tests must behave the same on your laptop and on a CI machine that has
+# no .env file and no local PostgreSQL. Every ${...} the main application.yml requires gets a value here.
 
 spring:
-  config:
-    # Same local credentials as dev (gitignored .env); real environment variables still win.
-    import: optional:file:.env[.properties]
-
   datasource:
-    url: ${DB_TEST_URL:jdbc:postgresql://localhost:5432/talentos_test}
+    # Placeholders only: the real URL, user and password come from the Testcontainers PostgreSQL container
+    # (TestcontainersConfiguration, @ServiceConnection), which takes precedence over these properties.
+    url: jdbc:postgresql://replaced-by-testcontainers/talentos
+    username: replaced-by-testcontainers
+    password: replaced-by-testcontainers
 
-  jpa:
-    hibernate:
-      # Fresh schema for every test context, dropped when it closes.
-      ddl-auto: create-drop
+  flyway:
+    # Schema: the real migrations, plus test-only objects (tables for test entities) that production never gets.
+    # Hibernate validates the result (ddl-auto=validate from application.yml).
+    locations: classpath:db/migration,classpath:db/test-migration
 
 talentos:
   security:

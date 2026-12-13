@@ -29,6 +29,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 
 import com.talentOS.talentos.support.AuthTestClient;
 import com.talentOS.talentos.support.AuthTestClient.Session;
+import org.springframework.context.annotation.Import;
+import com.talentOS.talentos.support.TestcontainersConfiguration;
 
 /**
  * THE tenant-isolation suite: Acme's ORG_ADMIN (who holds every tenant permission) aims every
@@ -42,6 +44,7 @@ import com.talentOS.talentos.support.AuthTestClient.Session;
  * Every new tenant-owned module (jobs, candidates, applications...) adds its endpoints here.
  */
 @SpringBootTest
+@Import(TestcontainersConfiguration.class) // real PostgreSQL in Docker, shared by all tests
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)

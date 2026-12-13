@@ -32,6 +32,8 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import com.talentOS.talentos.auth.service.AccessTokenService;
 import com.talentOS.talentos.support.AuthTestClient;
 import com.talentOS.talentos.user.entity.UserRole;
+import org.springframework.context.annotation.Import;
+import com.talentOS.talentos.support.TestcontainersConfiguration;
 
 /**
  * Every role × every protected endpoint, with REAL users and tokens.
@@ -44,6 +46,7 @@ import com.talentOS.talentos.user.entity.UserRole;
  * only "not 401/403". Denied calls must be exactly 403 FORBIDDEN.
  */
 @SpringBootTest
+@Import(TestcontainersConfiguration.class) // real PostgreSQL in Docker, shared by all tests
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @TestInstance(TestInstance.Lifecycle.PER_CLASS) // one expensive setup (BCrypt logins) for all cases

@@ -27,6 +27,8 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.talentOS.talentos.support.AuthTestClient;
 import com.talentOS.talentos.support.AuthTestClient.Session;
+import org.springframework.context.annotation.Import;
+import com.talentOS.talentos.support.TestcontainersConfiguration;
 
 /**
  * Two ORG_ADMINs demote EACH OTHER at the same instant. Without the organization row lock both
@@ -38,6 +40,7 @@ import com.talentOS.talentos.support.AuthTestClient.Session;
  * Repeated to raise the chance of real overlap. Not @Transactional: needs two real, concurrent transactions.
  */
 @SpringBootTest
+@Import(TestcontainersConfiguration.class) // real PostgreSQL in Docker, shared by all tests
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class LastAdminConcurrencyIntegrationTest {

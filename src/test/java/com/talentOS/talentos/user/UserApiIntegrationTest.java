@@ -27,9 +27,12 @@ import org.springframework.test.web.servlet.ResultActions;
 
 import com.talentOS.talentos.support.AuthTestClient;
 import com.talentOS.talentos.support.AuthTestClient.Session;
+import org.springframework.context.annotation.Import;
+import com.talentOS.talentos.support.TestcontainersConfiguration;
 
 /** Not @Transactional: requests commit for real (see AuthApiIntegrationTest). */
 @SpringBootTest
+@Import(TestcontainersConfiguration.class) // real PostgreSQL in Docker, shared by all tests
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class UserApiIntegrationTest {

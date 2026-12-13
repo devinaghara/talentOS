@@ -19,9 +19,12 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.talentOS.talentos.support.AuthTestClient;
 import com.talentOS.talentos.support.AuthTestClient.Session;
+import org.springframework.context.annotation.Import;
+import com.talentOS.talentos.support.TestcontainersConfiguration;
 
 /** Tenant self-service on the caller's own organization, plus /auth/me permissions. */
 @SpringBootTest
+@Import(TestcontainersConfiguration.class) // real PostgreSQL in Docker, shared by all tests
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class CurrentOrganizationApiIntegrationTest {

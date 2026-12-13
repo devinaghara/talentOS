@@ -25,6 +25,8 @@ import com.talentOS.talentos.organization.repository.OrganizationRepository;
 import com.talentOS.talentos.user.entity.User;
 import com.talentOS.talentos.user.entity.UserRole;
 import com.talentOS.talentos.user.repository.UserRepository;
+import org.springframework.context.annotation.Import;
+import com.talentOS.talentos.support.TestcontainersConfiguration;
 
 /**
  * Pins down exactly what Hibernate's @TenantId does and does not do, at repository level, with
@@ -32,6 +34,7 @@ import com.talentOS.talentos.user.repository.UserRepository;
  * Hibernate Session opens (at transaction start).
  */
 @SpringBootTest
+@Import(TestcontainersConfiguration.class) // real PostgreSQL in Docker, shared by all tests
 @ActiveProfiles("test")
 class TenantFilteringIntegrationTest {
 

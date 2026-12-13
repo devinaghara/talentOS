@@ -6,10 +6,16 @@ spring:
     # similar to dotenv in Node.js. Real environment variables still take precedence.
     import: optional:file:.env[.properties]
 
+  flyway:
+    # Your dev database was created by Hibernate before Flyway existed: it already has V1's tables but no
+    # flyway_schema_history table. Baselining records "this database is at V1" WITHOUT running V1 (which would
+    # fail on existing tables) and touches no data. On an EMPTY database nothing is baselined: V1 simply runs.
+    # Dev only: in production a database must never be silently marked as migrated.
+    baseline-on-migrate: true
+    baseline-version: 1
+    baseline-description: existing dev schema created by Hibernate ddl-auto
+
   jpa:
-    hibernate:
-      # Convenient while learning; replaced by explicit schema management before production.
-      ddl-auto: update
     properties:
       hibernate:
         format_sql: true

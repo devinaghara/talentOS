@@ -26,6 +26,8 @@ import com.talentOS.talentos.auth.service.AccessTokenService;
 import com.talentOS.talentos.organization.repository.OrganizationRepository;
 import com.talentOS.talentos.support.AuthTestClient;
 import com.talentOS.talentos.support.AuthTestClient.Session;
+import org.springframework.context.annotation.Import;
+import com.talentOS.talentos.support.TestcontainersConfiguration;
 
 /**
  * Deliberately NOT @Transactional: every request really commits, exactly like production.
@@ -33,6 +35,7 @@ import com.talentOS.talentos.support.AuthTestClient.Session;
  * survives an exception). Each test uses unique emails/slugs; the schema is dropped at the end.
  */
 @SpringBootTest
+@Import(TestcontainersConfiguration.class) // real PostgreSQL in Docker, shared by all tests
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class AuthApiIntegrationTest {

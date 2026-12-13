@@ -22,6 +22,7 @@ import com.talentOS.talentos.common.config.JpaAuditingConfig;
 import com.talentOS.talentos.common.tenant.TenantContext;
 import com.talentOS.talentos.common.tenant.TenantHibernateConfig;
 import com.talentOS.talentos.common.tenant.TenantIdentifierResolver;
+import com.talentOS.talentos.support.TestcontainersConfiguration;
 
 /**
  * Runs against the real local PostgreSQL test database (talentos_test).
@@ -32,7 +33,8 @@ import com.talentOS.talentos.common.tenant.TenantIdentifierResolver;
 @ActiveProfiles("test")
 // Slices skip scanned @Configuration classes. Once any entity uses @TenantId, Hibernate refuses to start
 // without a tenant resolver, so every JPA slice must import the tenant setup too.
-@Import({JpaAuditingConfig.class, TenantHibernateConfig.class, TenantIdentifierResolver.class, TenantContext.class})
+@Import({TestcontainersConfiguration.class, JpaAuditingConfig.class, TenantHibernateConfig.class, TenantIdentifierResolver.class,
+        TenantContext.class})
 class BaseEntityIntegrationTest {
 
     private static final Instant CREATED = Instant.parse("2026-10-12T09:00:00Z");

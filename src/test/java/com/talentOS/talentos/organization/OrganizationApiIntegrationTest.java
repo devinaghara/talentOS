@@ -25,6 +25,8 @@ import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.talentOS.talentos.auth.service.AccessTokenService;
+import org.springframework.context.annotation.Import;
+import com.talentOS.talentos.support.TestcontainersConfiguration;
 
 /**
  * Full stack: HTTP (MockMvc) → security filters → controller → service → repository → PostgreSQL (talentos_test).
@@ -34,6 +36,7 @@ import com.talentOS.talentos.auth.service.AccessTokenService;
  * so the test mints a SUPER_ADMIN access token directly with the real signing key.
  */
 @SpringBootTest
+@Import(TestcontainersConfiguration.class) // real PostgreSQL in Docker, shared by all tests
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Transactional

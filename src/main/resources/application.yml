@@ -23,13 +23,21 @@ spring:
     # not lazily while the response is being serialized.
     open-in-view: false
     hibernate:
-      # Schema strategy per profile: dev=update, test=create-drop, prod=validate.
+      # Flyway owns the schema (db/migration/V*.sql). Hibernate only checks at startup that every entity
+      # matches a table/column, and refuses to start if not. In EVERY environment: what runs in tests and dev
+      # is exactly what will run in production.
       ddl-auto: validate
     properties:
       hibernate:
         # Store and read timestamps in UTC regardless of the server/JVM time zone.
         jdbc:
           time_zone: UTC
+
+  flyway:
+    # Default location, stated for readers: src/main/resources/db/migration
+    locations: classpath:db/migration
+    # Never wipe a database from the app (Flyway's "clean" drops every object).
+    clean-disabled: true
 
   data:
     web:

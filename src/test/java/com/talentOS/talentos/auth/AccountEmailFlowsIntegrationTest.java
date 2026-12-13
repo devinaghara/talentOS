@@ -25,6 +25,8 @@ import com.talentOS.talentos.support.AuthTestClient;
 import com.talentOS.talentos.support.AuthTestClient.Session;
 import com.talentOS.talentos.support.TestMailbox;
 import com.talentOS.talentos.support.TestMailbox.Kind;
+import org.springframework.context.annotation.Import;
+import com.talentOS.talentos.support.TestcontainersConfiguration;
 
 /**
  * Email verification and password reset, end to end through the real endpoints. Emails are captured by
@@ -32,6 +34,7 @@ import com.talentOS.talentos.support.TestMailbox.Kind;
  * Not @Transactional: emails are sent only after a real commit.
  */
 @SpringBootTest
+@Import(TestcontainersConfiguration.class) // real PostgreSQL in Docker, shared by all tests
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class AccountEmailFlowsIntegrationTest {

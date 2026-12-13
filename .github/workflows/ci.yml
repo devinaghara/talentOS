@@ -1,0 +1,50 @@
+# Continuous integration: every push to main and every pull request is compiled and runs the FULL test suite
+# (unit + integration) against a throwaway PostgreSQL started by Testcontainers. GitHub's Ubuntu runners have
+# Docker preinstalled, so this needs no database service, no secrets and no .env file.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch: # "Run workflow" button in the Actions tab
+
+# Least privilege: the job only reads the repository.
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the older, now-pointless run.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build & test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v5
+
+      - name: Set up Java 21 (Temurin) with a Maven dependency cache
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      # verify = compile + unit tests + integration tests + package. -B: batch mode (plain logs),
+      # -ntp: no download-progress noise.
+      - name: Build and run all tests
+        run: ./mvnw -B -ntp verify
+
+      # When something fails, keep the per-test reports so you can download and read them from the run page.
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: surefire-reports
+          path: target/surefire-reports/
+          retention-days: 7
