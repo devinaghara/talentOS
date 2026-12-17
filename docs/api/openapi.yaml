@@ -1826,30 +1826,21 @@ paths:
     post:
       tags:
       - Auth
-      summary: Exchange a refresh token for a new token pair (the old refresh token
-        stops working)
+      summary: Exchange the refresh-token cookie for a new access token (the cookie
+        is rotated too)
+      description: No body. The browser sends the `talentos_refresh` cookie automatically;
+        the old refresh token stops working.
       operationId: refresh
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RefreshTokenRequest"
-        required: true
       responses:
         "200":
-          description: New access and refresh token issued
+          description: New access token; rotated refresh token set as a cookie
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/AuthResponse"
         "401":
-          description: "Refresh token invalid, expired, revoked or reused"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiErrorResponse"
-        "400":
-          description: Validation failed (one entry per invalid field)
+          description: "Cookie missing, or refresh token invalid, expired, revoked\
+            \ or reused"
           content:
             application/json:
               schema:
@@ -1908,27 +1899,19 @@ paths:
       - Auth
       summary: "Log out: revoke this session's refresh tokens"
       operationId: logout
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RefreshTokenRequest"
-        required: true
       responses:
         "204":
-          description: Logged out (also returned for unknown tokens)
-        "400":
-          description: Validation failed (one entry per invalid field)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ApiErrorResponse"
+          description: Logged out and cookie cleared (also when there was no valid
+            cookie)
       security: []
   /api/v1/auth/login:
     post:
       tags:
       - Auth
       summary: Log in with email and password
+      description: "The access token is in the body. The refresh token is set as the\
+        \ HttpOnly, SameSite=Strict cookie `talentos_refresh` (path /api/v1/auth):\
+        \ page JavaScript cannot read it."
       operationId: login
       requestBody:
         content:
@@ -1938,7 +1921,7 @@ paths:
         required: true
       responses:
         "200":
-          description: Tokens issued
+          description: Access token issued; refresh token set as a cookie
           content:
             application/json:
               schema:
@@ -3252,15 +3235,6 @@ components:
           type: string
           example: "We sent a verification link to asha@acme.com. Verify your email,\
             \ then log in."
-    RefreshTokenRequest:
-      type: object
-      properties:
-        refreshToken:
-          type: string
-          maxLength: 200
-          minLength: 0
-      required:
-      - refreshToken
     AuthResponse:
       type: object
       properties:
@@ -3271,11 +3245,6 @@ components:
         expiresIn:
           type: integer
           format: int64
-        refreshToken:
-          type: string
-        refreshTokenExpiresAt:
-          type: string
-          format: date-time
     PasswordResetConfirmRequest:
       type: object
       properties:

@@ -89,6 +89,9 @@ talentos:
       access-token-ttl: 15m
       # Long-lived but revocable and rotated on every use.
       refresh-token-ttl: 14d
+    refresh-cookie:
+      # HTTPS-only refresh cookie. Turned off in the dev profile (plain http://localhost for Postman/newman).
+      secure: ${REFRESH_COOKIE_SECURE:true}
     cors:
       allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:4200}
     account-tokens:

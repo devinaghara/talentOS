@@ -85,7 +85,7 @@ public class AuthService {
     }
 
     @Transactional
-    public AuthResponse login(LoginRequest request) {
+    public IssuedSession login(LoginRequest request) {
         Authentication authentication;
         try {
             authentication = authenticationManager.authenticate(UsernamePasswordAuthenticationToken.unauthenticated(
@@ -116,7 +116,7 @@ public class AuthService {
     }
 
     /** Not @Transactional itself: RefreshTokenService.rotate is the transaction boundary (see its noRollbackFor). */
-    public AuthResponse refresh(String rawRefreshToken) {
+    public IssuedSession refresh(String rawRefreshToken) {
         RotatedSession session = refreshTokenService.rotate(rawRefreshToken);
         IssuedAccessToken accessToken = accessTokenService.issue(session.userId(), session.organizationId(), session.role());
         return toResponse(accessToken, session.refreshToken());
@@ -155,8 +155,8 @@ public class AuthService {
                 "reason=" + ex.getClass().getSimpleName());
     }
 
-    private AuthResponse toResponse(IssuedAccessToken accessToken, IssuedRefreshToken refreshToken) {
-        return new AuthResponse(accessToken.value(), TOKEN_TYPE, accessToken.expiresInSeconds(),
+    private IssuedSession toResponse(IssuedAccessToken accessToken, IssuedRefreshToken refreshToken) {
+        return new IssuedSession(new AuthResponse(accessToken.value(), TOKEN_TYPE, accessToken.expiresInSeconds()),
                 refreshToken.value(), refreshToken.expiresAt());
     }
 }

@@ -1,4 +1,4 @@
-# Continuous integration: every push to main and every pull request is compiled and runs the FULL test suite
+# Continuous integration: every push to main and every pull request runs the FULL backend test suite
 # (unit + integration) against a throwaway PostgreSQL started by Testcontainers. GitHub's Ubuntu runners have
 # Docker preinstalled, so this needs no database service, no secrets and no .env file.
 name: CI
@@ -48,3 +48,34 @@ jobs:
           name: surefire-reports
           path: target/surefire-reports/
           retention-days: 7
+
+  frontend:
+    name: Frontend build & test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v5
+
+      # Same major as local development; Angular 22 needs Node ^24.15 or >= 26.
+      - name: Set up Node 26 with an npm cache
+        uses: actions/setup-node@v5
+        with:
+          node-version: '26'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies (exactly as locked)
+        run: npm ci
+
+      # prebuild/pretest regenerate the typed API client from docs/api/openapi.json, so a backend change that
+      # breaks the frontend's use of the API fails here (as a TypeScript error), not in a browser.
+      - name: Production build
+        run: npm run build
+
+      - name: Unit tests
+        run: npm test -- --watch=false

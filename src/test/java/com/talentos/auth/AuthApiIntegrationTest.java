@@ -1,7 +1,6 @@
 package com.talentos.auth;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -18,6 +17,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.HttpHeaders;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -68,11 +68,12 @@ class AuthApiIntegrationTest {
                 .andExpect(jsonPath("$.refreshToken").doesNotExist());
 
         auth.verifyEmail("owner." + id + "@acme.com");
-        String body = auth.loginRaw("owner." + id + "@acme.com", AuthTestClient.PASSWORD)
+        MockHttpServletResponse body = auth.loginRaw("owner." + id + "@acme.com", AuthTestClient.PASSWORD)
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
                 .andExpect(jsonPath("$.expiresIn").value(900))
-                .andReturn().getResponse().getContentAsString();
+                .andExpect(jsonPath("$.refreshToken").doesNotExist()) // cookie only: never readable by page JavaScript
+                .andReturn().getResponse();
         Session session = Session.from(body);
 
         mockMvc.perform(get("/api/v1/auth/me").header(HttpHeaders.AUTHORIZATION, session.bearer()))
@@ -137,11 +138,11 @@ class AuthApiIntegrationTest {
     void refreshRotatesAndDetectsReuse() throws Exception {
         Session first = auth.register("Rotate " + id, "rotate-" + id + "@acme.com");
 
-        String body = auth.refreshRaw(first.refreshToken())
+        Session second = Session.from(auth.refreshRaw(first.refreshToken())
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.refreshToken").value(not(first.refreshToken())))
-                .andReturn().getResponse().getContentAsString();
-        Session second = Session.from(body);
+                .andExpect(jsonPath("$.refreshToken").doesNotExist())
+                .andReturn().getResponse());
+        assertThat(second.refreshToken()).isNotEqualTo(first.refreshToken());
 
         mockMvc.perform(get("/api/v1/auth/me").header(HttpHeaders.AUTHORIZATION, second.bearer()))
                 .andExpect(status().isOk());
@@ -154,6 +155,36 @@ class AuthApiIntegrationTest {
         // (Only true because the revocation was committed despite the exception: noRollbackFor.)
         auth.refreshRaw(second.refreshToken())
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void refreshTokenTravelsOnlyInAHardenedCookie() throws Exception {
+        String email = "cookie-" + id + "@acme.com";
+        auth.register("Cookie " + id, email);
+
+        String setCookie = auth.loginRaw(email, AuthTestClient.PASSWORD).andExpect(status().isOk())
+                .andReturn().getResponse().getHeader(HttpHeaders.SET_COOKIE);
+        assertThat(setCookie)
+                .startsWith("talentos_refresh=")
+                .contains("Path=/api/v1/auth", "HttpOnly", "SameSite=Strict", "Secure")
+                .containsPattern("Max-Age=1209[56]\\d\\d"); // ~14 days, the refresh-token lifetime
+
+        // No cookie (or an absurd one) → 401 before touching the database; no body field is accepted any more.
+        mockMvc.perform(post("/api/v1/auth/refresh")).andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.message").value("Invalid or expired refresh token"));
+        auth.refreshRaw("x".repeat(500)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void logoutClearsTheCookie() throws Exception {
+        Session session = auth.register("Clear " + id, "clear-" + id + "@acme.com");
+
+        String setCookie = auth.logoutRaw(session.refreshToken()).andExpect(status().isNoContent())
+                .andReturn().getResponse().getHeader(HttpHeaders.SET_COOKIE);
+        assertThat(setCookie).startsWith("talentos_refresh=;").contains("Max-Age=0", "Path=/api/v1/auth");
+        // Even without a cookie: logging out always succeeds and always clears.
+        mockMvc.perform(post("/api/v1/auth/logout")).andExpect(status().isNoContent())
+                .andExpect(header().string(HttpHeaders.SET_COOKIE, org.hamcrest.Matchers.containsString("Max-Age=0")));
     }
 
     @Test

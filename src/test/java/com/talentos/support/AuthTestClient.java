@@ -1,5 +1,11 @@
 package com.talentos.support;
 
+import jakarta.servlet.http.Cookie;
+
+import org.springframework.mock.web.MockHttpServletResponse;
+
+import com.talentos.auth.web.RefreshTokenCookie;
+
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -75,10 +81,7 @@ public final class AuthTestClient {
     }
 
     public Session login(String email, String password) throws Exception {
-        String body = loginRaw(email, password)
-                .andExpect(status().isOk())
-                .andReturn().getResponse().getContentAsString();
-        return Session.from(body);
+        return Session.from(loginRaw(email, password).andExpect(status().isOk()).andReturn().getResponse());
     }
 
     public ResultActions loginRaw(String email, String password) throws Exception {
@@ -87,23 +90,32 @@ public final class AuthTestClient {
                 """.formatted(email, password)));
     }
 
+    /** Sends the refresh token the way a browser does: as the cookie, no body. */
     public ResultActions refreshRaw(String refreshToken) throws Exception {
-        return mockMvc.perform(post("/api/v1/auth/refresh").contentType(MediaType.APPLICATION_JSON).content("""
-                {"refreshToken": "%s"}
-                """.formatted(refreshToken)));
+        return mockMvc.perform(post("/api/v1/auth/refresh").cookie(refreshCookie(refreshToken)));
     }
 
     public ResultActions logoutRaw(String refreshToken) throws Exception {
-        return mockMvc.perform(post("/api/v1/auth/logout").contentType(MediaType.APPLICATION_JSON).content("""
-                {"refreshToken": "%s"}
-                """.formatted(refreshToken)));
+        return mockMvc.perform(post("/api/v1/auth/logout").cookie(refreshCookie(refreshToken)));
+    }
+
+    public static Cookie refreshCookie(String refreshToken) {
+        return new Cookie(RefreshTokenCookie.NAME, refreshToken);
+    }
+
+    /** The refresh token from a login/refresh response's Set-Cookie header (it is never in the body). */
+    public static String refreshTokenFrom(MockHttpServletResponse response) {
+        Cookie cookie = response.getCookie(RefreshTokenCookie.NAME);
+        if (cookie == null || cookie.getValue().isEmpty()) {
+            throw new AssertionError("No " + RefreshTokenCookie.NAME + " cookie in the response");
+        }
+        return cookie.getValue();
     }
 
     public record Session(String accessToken, String refreshToken) {
 
-        public static Session from(String authResponseJson) {
-            return new Session(JsonPath.read(authResponseJson, "$.accessToken"),
-                    JsonPath.read(authResponseJson, "$.refreshToken"));
+        public static Session from(MockHttpServletResponse response) throws Exception {
+            return new Session(JsonPath.read(response.getContentAsString(), "$.accessToken"), refreshTokenFrom(response));
         }
 
         public String bearer() {

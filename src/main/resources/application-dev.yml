@@ -20,6 +20,12 @@ spring:
       hibernate:
         format_sql: true
 
+talentos:
+  security:
+    refresh-cookie:
+      # Local http: browsers accept Secure cookies on localhost, but Postman's cookie jar does not send them over http.
+      secure: false
+
 management:
   endpoint:
     health:

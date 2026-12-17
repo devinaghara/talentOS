@@ -36,7 +36,9 @@ public class SecurityConfig {
                                                    SecurityErrorHandler securityErrorHandler) throws Exception {
         AuthenticatedUserConverter authenticatedUserConverter = new AuthenticatedUserConverter(rolePermissionResolver);
         http
-                // Stateless JWT API: no server-side session, no cookies → CSRF protection is not applicable.
+                // Stateless JWT API: no server-side session. The only cookie is the refresh token, read only by
+                // /auth/refresh and /auth/logout; it is SameSite=Strict, so a cross-site request never carries it
+                // (that is the CSRF protection there). Every other endpoint needs a Bearer header a forged form can't add.
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .httpBasic(AbstractHttpConfigurer::disable)
@@ -44,7 +46,7 @@ public class SecurityConfig {
                 .cors(cors -> {}) // uses the CorsConfigurationSource bean below
 
                 .authorizeHttpRequests(auth -> auth
-                        // Public: authentication endpoints (they authenticate via credentials / refresh token in the body)
+                        // Public: authentication endpoints (they authenticate via credentials / the refresh-token cookie)
                         .requestMatchers(HttpMethod.POST,
                                 "/api/v1/auth/register", "/api/v1/auth/login",
                                 "/api/v1/auth/refresh", "/api/v1/auth/logout",
@@ -79,7 +81,9 @@ public class SecurityConfig {
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         config.setAllowedHeaders(List.of(HttpHeaders.AUTHORIZATION, HttpHeaders.CONTENT_TYPE));
         config.setExposedHeaders(List.of(HttpHeaders.LOCATION));
-        config.setAllowCredentials(false); // tokens travel in headers, not cookies
+        // No cross-origin cookies: the web app is served from the API's own site (dev: Angular proxy), so the
+        // refresh cookie is same-origin. Other origins can still call the API with Bearer tokens.
+        config.setAllowCredentials(false);
         config.setMaxAge(3600L);
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();

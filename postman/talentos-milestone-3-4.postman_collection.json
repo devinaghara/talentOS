@@ -93,7 +93,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "1a. Login before verifying -> 403 EMAIL_NOT_VERIFIED",
@@ -127,7 +130,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "1b. Read the verification email (Mailpit)",
@@ -203,7 +209,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "1d. Same link again -> 400 INVALID_ACCOUNT_TOKEN",
@@ -237,7 +246,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "1e. Login (verified now)",
@@ -272,11 +284,18 @@
                   "    pm.expect(auth.accessToken.split('.')).to.have.lengthOf(3);",
                   "});",
                   "pm.collectionVariables.set(\"accessToken\", auth.accessToken);",
-                  "pm.collectionVariables.set(\"refreshToken\", auth.refreshToken);"
+                  "pm.collectionVariables.set(\"refreshToken\", (pm.response.headers.get(\"Set-Cookie\") || \"\").match(/talentos_refresh=([^;]+)/)[1]);",
+                  "pm.test(\"Refresh token only in an HttpOnly cookie, never in the body\", () => {",
+                  "    pm.expect(pm.response.json()).to.not.have.property(\"refreshToken\");",
+                  "    pm.expect(pm.response.headers.get(\"Set-Cookie\")).to.include(\"HttpOnly\").and.include(\"SameSite=Strict\");",
+                  "});"
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "2. Who am I (/auth/me)",
@@ -303,7 +322,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "3. Login",
@@ -338,11 +360,18 @@
                   "    pm.expect(auth.accessToken.split('.')).to.have.lengthOf(3);",
                   "});",
                   "pm.collectionVariables.set(\"accessToken\", auth.accessToken);",
-                  "pm.collectionVariables.set(\"refreshToken\", auth.refreshToken);"
+                  "pm.collectionVariables.set(\"refreshToken\", (pm.response.headers.get(\"Set-Cookie\") || \"\").match(/talentos_refresh=([^;]+)/)[1]);",
+                  "pm.test(\"Refresh token only in an HttpOnly cookie, never in the body\", () => {",
+                  "    pm.expect(pm.response.json()).to.not.have.property(\"refreshToken\");",
+                  "    pm.expect(pm.response.headers.get(\"Set-Cookie\")).to.include(\"HttpOnly\").and.include(\"SameSite=Strict\");",
+                  "});"
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "4. Refresh (rotates the refresh token)",
@@ -350,17 +379,14 @@
             "method": "POST",
             "header": [
               {
-                "key": "Content-Type",
-                "value": "application/json"
+                "key": "Cookie",
+                "value": "talentos_refresh={{refreshToken}}",
+                "description": "The refresh token travels only as this HttpOnly cookie (a browser sends it automatically)."
               }
             ],
             "url": "{{baseUrl}}/auth/refresh",
             "auth": {
               "type": "noauth"
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
             }
           },
           "event": [
@@ -386,12 +412,19 @@
                   "    pm.expect(auth.accessToken.split('.')).to.have.lengthOf(3);",
                   "});",
                   "pm.collectionVariables.set(\"accessToken\", auth.accessToken);",
-                  "pm.collectionVariables.set(\"refreshToken\", auth.refreshToken);",
-                  "pm.test(\"A NEW refresh token was issued\", () => pm.expect(auth.refreshToken).to.not.eql(pm.collectionVariables.get(\"oldRefreshToken\")));"
+                  "pm.collectionVariables.set(\"refreshToken\", (pm.response.headers.get(\"Set-Cookie\") || \"\").match(/talentos_refresh=([^;]+)/)[1]);",
+                  "pm.test(\"A NEW refresh token was issued\", () => pm.expect((pm.response.headers.get(\"Set-Cookie\") || \"\").match(/talentos_refresh=([^;]+)/)[1]).to.not.eql(pm.collectionVariables.get(\"oldRefreshToken\")));",
+                  "pm.test(\"Refresh token only in an HttpOnly cookie, never in the body\", () => {",
+                  "    pm.expect(pm.response.json()).to.not.have.property(\"refreshToken\");",
+                  "    pm.expect(pm.response.headers.get(\"Set-Cookie\")).to.include(\"HttpOnly\").and.include(\"SameSite=Strict\");",
+                  "});"
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "5. Reuse the OLD refresh token -> 401",
@@ -399,18 +432,15 @@
             "method": "POST",
             "header": [
               {
-                "key": "Content-Type",
-                "value": "application/json"
+                "key": "Cookie",
+                "value": "talentos_refresh={{oldRefreshToken}}",
+                "description": "The refresh token travels only as this HttpOnly cookie (a browser sends it automatically)."
               }
             ],
             "url": "{{baseUrl}}/auth/refresh",
             "description": "A rotated token coming back means it was copied. The server revokes the whole session (family).",
             "auth": {
               "type": "noauth"
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"refreshToken\": \"{{oldRefreshToken}}\"\n}"
             }
           },
           "event": [
@@ -426,7 +456,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "6. Even the NEWEST refresh token is now dead -> 401",
@@ -434,18 +467,15 @@
             "method": "POST",
             "header": [
               {
-                "key": "Content-Type",
-                "value": "application/json"
+                "key": "Cookie",
+                "value": "talentos_refresh={{refreshToken}}",
+                "description": "The refresh token travels only as this HttpOnly cookie (a browser sends it automatically)."
               }
             ],
             "url": "{{baseUrl}}/auth/refresh",
             "description": "Reuse detection in step 5 revoked every token of that login session.",
             "auth": {
               "type": "noauth"
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
             }
           },
           "event": [
@@ -461,7 +491,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "7. Login again (new session)",
@@ -496,11 +529,18 @@
                   "    pm.expect(auth.accessToken.split('.')).to.have.lengthOf(3);",
                   "});",
                   "pm.collectionVariables.set(\"accessToken\", auth.accessToken);",
-                  "pm.collectionVariables.set(\"refreshToken\", auth.refreshToken);"
+                  "pm.collectionVariables.set(\"refreshToken\", (pm.response.headers.get(\"Set-Cookie\") || \"\").match(/talentos_refresh=([^;]+)/)[1]);",
+                  "pm.test(\"Refresh token only in an HttpOnly cookie, never in the body\", () => {",
+                  "    pm.expect(pm.response.json()).to.not.have.property(\"refreshToken\");",
+                  "    pm.expect(pm.response.headers.get(\"Set-Cookie\")).to.include(\"HttpOnly\").and.include(\"SameSite=Strict\");",
+                  "});"
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "8. Logout",
@@ -508,17 +548,14 @@
             "method": "POST",
             "header": [
               {
-                "key": "Content-Type",
-                "value": "application/json"
+                "key": "Cookie",
+                "value": "talentos_refresh={{refreshToken}}",
+                "description": "The refresh token travels only as this HttpOnly cookie (a browser sends it automatically)."
               }
             ],
             "url": "{{baseUrl}}/auth/logout",
             "auth": {
               "type": "noauth"
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
             }
           },
           "event": [
@@ -531,7 +568,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "9. Refresh after logout -> 401",
@@ -539,17 +579,14 @@
             "method": "POST",
             "header": [
               {
-                "key": "Content-Type",
-                "value": "application/json"
+                "key": "Cookie",
+                "value": "talentos_refresh={{refreshToken}}",
+                "description": "The refresh token travels only as this HttpOnly cookie (a browser sends it automatically)."
               }
             ],
             "url": "{{baseUrl}}/auth/refresh",
             "auth": {
               "type": "noauth"
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
             }
           },
           "event": [
@@ -565,7 +602,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "10. Access token still works after logout (stateless JWT)",
@@ -585,7 +625,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "11. Login again (used by the next folders)",
@@ -620,11 +663,18 @@
                   "    pm.expect(auth.accessToken.split('.')).to.have.lengthOf(3);",
                   "});",
                   "pm.collectionVariables.set(\"accessToken\", auth.accessToken);",
-                  "pm.collectionVariables.set(\"refreshToken\", auth.refreshToken);"
+                  "pm.collectionVariables.set(\"refreshToken\", (pm.response.headers.get(\"Set-Cookie\") || \"\").match(/talentos_refresh=([^;]+)/)[1]);",
+                  "pm.test(\"Refresh token only in an HttpOnly cookie, never in the body\", () => {",
+                  "    pm.expect(pm.response.json()).to.not.have.property(\"refreshToken\");",
+                  "    pm.expect(pm.response.headers.get(\"Set-Cookie\")).to.include(\"HttpOnly\").and.include(\"SameSite=Strict\");",
+                  "});"
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         }
       ]
     },
@@ -823,7 +873,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "5. Member logs in",
@@ -858,11 +911,18 @@
                   "    pm.expect(auth.accessToken.split('.')).to.have.lengthOf(3);",
                   "});",
                   "pm.collectionVariables.set(\"memberAccessToken\", auth.accessToken);",
-                  "pm.collectionVariables.set(\"memberRefreshToken\", auth.refreshToken);"
+                  "pm.collectionVariables.set(\"memberRefreshToken\", (pm.response.headers.get(\"Set-Cookie\") || \"\").match(/talentos_refresh=([^;]+)/)[1]);",
+                  "pm.test(\"Refresh token only in an HttpOnly cookie, never in the body\", () => {",
+                  "    pm.expect(pm.response.json()).to.not.have.property(\"refreshToken\");",
+                  "    pm.expect(pm.response.headers.get(\"Set-Cookie\")).to.include(\"HttpOnly\").and.include(\"SameSite=Strict\");",
+                  "});"
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "6. Member can READ users",
@@ -960,17 +1020,14 @@
             "method": "POST",
             "header": [
               {
-                "key": "Content-Type",
-                "value": "application/json"
+                "key": "Cookie",
+                "value": "talentos_refresh={{memberRefreshToken}}",
+                "description": "The refresh token travels only as this HttpOnly cookie (a browser sends it automatically)."
               }
             ],
             "url": "{{baseUrl}}/auth/refresh",
             "auth": {
               "type": "noauth"
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"refreshToken\": \"{{memberRefreshToken}}\"\n}"
             }
           },
           "event": [
@@ -986,7 +1043,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "10. Disabled member cannot log in -> 401",
@@ -1020,7 +1080,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "11. Admin re-enables the member",
@@ -1075,11 +1138,18 @@
                   "    pm.expect(auth.accessToken.split('.')).to.have.lengthOf(3);",
                   "});",
                   "pm.collectionVariables.set(\"memberAccessToken\", auth.accessToken);",
-                  "pm.collectionVariables.set(\"memberRefreshToken\", auth.refreshToken);"
+                  "pm.collectionVariables.set(\"memberRefreshToken\", (pm.response.headers.get(\"Set-Cookie\") || \"\").match(/talentos_refresh=([^;]+)/)[1]);",
+                  "pm.test(\"Refresh token only in an HttpOnly cookie, never in the body\", () => {",
+                  "    pm.expect(pm.response.json()).to.not.have.property(\"refreshToken\");",
+                  "    pm.expect(pm.response.headers.get(\"Set-Cookie\")).to.include(\"HttpOnly\").and.include(\"SameSite=Strict\");",
+                  "});"
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         }
       ]
     },
@@ -1124,7 +1194,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "1a. Read Globex's verification email (Mailpit)",
@@ -1200,7 +1273,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "1c. Globex admin logs in",
@@ -1235,11 +1311,18 @@
                   "    pm.expect(auth.accessToken.split('.')).to.have.lengthOf(3);",
                   "});",
                   "pm.collectionVariables.set(\"otherAccessToken\", auth.accessToken);",
-                  "pm.collectionVariables.set(\"otherRefreshToken\", auth.refreshToken);"
+                  "pm.collectionVariables.set(\"otherRefreshToken\", (pm.response.headers.get(\"Set-Cookie\") || \"\").match(/talentos_refresh=([^;]+)/)[1]);",
+                  "pm.test(\"Refresh token only in an HttpOnly cookie, never in the body\", () => {",
+                  "    pm.expect(pm.response.json()).to.not.have.property(\"refreshToken\");",
+                  "    pm.expect(pm.response.headers.get(\"Set-Cookie\")).to.include(\"HttpOnly\").and.include(\"SameSite=Strict\");",
+                  "});"
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "2. Globex admin lists users: sees only Globex",
@@ -1365,7 +1448,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "E2. Garbage token -> 401",
@@ -1406,7 +1492,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "E3. Tampered token (role edited to SUPER_ADMIN) -> 401",
@@ -1488,7 +1577,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "E5. Login with unknown email -> same 401",
@@ -1524,7 +1616,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "E6. Register with an existing email (different case) -> 409",
@@ -1567,7 +1662,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "E7. Register with empty body -> 400 per field",
@@ -1605,7 +1703,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "E8. Register with a 5-char password -> 400",
@@ -1640,7 +1741,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "E9. Add a user with a taken email -> 409",
@@ -1776,17 +1880,14 @@
             "method": "POST",
             "header": [
               {
-                "key": "Content-Type",
-                "value": "application/json"
+                "key": "Cookie",
+                "value": "talentos_refresh=made-up-token",
+                "description": "The refresh token travels only as this HttpOnly cookie (a browser sends it automatically)."
               }
             ],
             "url": "{{baseUrl}}/auth/refresh",
             "auth": {
               "type": "noauth"
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"refreshToken\": \"made-up-token\"\n}"
             }
           },
           "event": [
@@ -1802,7 +1903,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "E15. Logout with an unknown token -> 204 (idempotent)",
@@ -1810,17 +1914,14 @@
             "method": "POST",
             "header": [
               {
-                "key": "Content-Type",
-                "value": "application/json"
+                "key": "Cookie",
+                "value": "talentos_refresh=made-up-token",
+                "description": "The refresh token travels only as this HttpOnly cookie (a browser sends it automatically)."
               }
             ],
             "url": "{{baseUrl}}/auth/logout",
             "auth": {
               "type": "noauth"
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"refreshToken\": \"made-up-token\"\n}"
             }
           },
           "event": [
@@ -1833,7 +1934,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "E16. Create user with invalid role -> 400",
@@ -1989,7 +2093,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "4. SUPER_ADMIN re-activates Acme",
@@ -2050,12 +2157,19 @@
                   "        pm.expect(auth.accessToken.split('.')).to.have.lengthOf(3);",
                   "    });",
                   "    pm.collectionVariables.set(\"accessToken\", auth.accessToken);",
-                  "    pm.collectionVariables.set(\"refreshToken\", auth.refreshToken);",
-                  "}"
+                  "    pm.collectionVariables.set(\"refreshToken\", (pm.response.headers.get(\"Set-Cookie\") || \"\").match(/talentos_refresh=([^;]+)/)[1]);",
+                  "}",
+                  "pm.test(\"Refresh token only in an HttpOnly cookie, never in the body\", () => {",
+                  "    pm.expect(pm.response.json()).to.not.have.property(\"refreshToken\");",
+                  "    pm.expect(pm.response.headers.get(\"Set-Cookie\")).to.include(\"HttpOnly\").and.include(\"SameSite=Strict\");",
+                  "});"
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         }
       ]
     },
@@ -2091,7 +2205,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "2. Forgot password, real admin -> 202",
@@ -2122,7 +2239,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "3. Read the reset email (Mailpit)",
@@ -2201,7 +2321,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "5. Set the new password -> 204",
@@ -2232,7 +2355,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "6. Old refresh token -> 401 (signed out everywhere)",
@@ -2240,17 +2366,14 @@
             "method": "POST",
             "header": [
               {
-                "key": "Content-Type",
-                "value": "application/json"
+                "key": "Cookie",
+                "value": "talentos_refresh={{refreshToken}}",
+                "description": "The refresh token travels only as this HttpOnly cookie (a browser sends it automatically)."
               }
             ],
             "url": "{{baseUrl}}/auth/refresh",
             "auth": {
               "type": "noauth"
-            },
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}"
             }
           },
           "event": [
@@ -2263,7 +2386,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "7. Old password -> 401",
@@ -2294,7 +2420,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "8. New password -> 200",
@@ -2329,11 +2458,18 @@
                   "    pm.expect(auth.accessToken.split('.')).to.have.lengthOf(3);",
                   "});",
                   "pm.collectionVariables.set(\"accessToken\", auth.accessToken);",
-                  "pm.collectionVariables.set(\"refreshToken\", auth.refreshToken);"
+                  "pm.collectionVariables.set(\"refreshToken\", (pm.response.headers.get(\"Set-Cookie\") || \"\").match(/talentos_refresh=([^;]+)/)[1]);",
+                  "pm.test(\"Refresh token only in an HttpOnly cookie, never in the body\", () => {",
+                  "    pm.expect(pm.response.json()).to.not.have.property(\"refreshToken\");",
+                  "    pm.expect(pm.response.headers.get(\"Set-Cookie\")).to.include(\"HttpOnly\").and.include(\"SameSite=Strict\");",
+                  "});"
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         },
         {
           "name": "9. Same reset link again -> 400",
@@ -2367,7 +2503,10 @@
                 ]
               }
             }
-          ]
+          ],
+          "protocolProfileBehavior": {
+            "disableCookies": true
+          }
         }
       ]
     },
