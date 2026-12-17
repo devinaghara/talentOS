@@ -27,6 +27,6 @@ management:
 
 logging:
   level:
-    com.talentOS.talentos: debug
+    com.talentos: debug
     # Log SQL through the logging system instead of spring.jpa.show-sql (stdout).
     org.hibernate.SQL: debug
