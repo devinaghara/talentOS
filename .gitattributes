@@ -1,2 +1,6 @@
 /mvnw text eol=lf
 *.cmd text eol=crlf
+
+# Binary documents: never touch line endings (a PDF's internal byte offsets would break).
+*.pdf binary
+*.docx binary

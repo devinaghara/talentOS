@@ -1,6 +1,8 @@
 package com.talentOS.talentos.user.entity;
 
 import static com.talentOS.talentos.common.security.Permission.AUDIT_LOG_VIEW;
+import static com.talentOS.talentos.common.security.Permission.CANDIDATE_MANAGE;
+import static com.talentOS.talentos.common.security.Permission.CANDIDATE_VIEW;
 import static com.talentOS.talentos.common.security.Permission.JOB_MANAGE;
 import static com.talentOS.talentos.common.security.Permission.JOB_VIEW;
 import static com.talentOS.talentos.common.security.Permission.ORGANIZATION_MANAGE;
@@ -22,13 +24,16 @@ import com.talentOS.talentos.common.security.Permission;
  *
  * <p>Jobs: everyone in the hiring team can read them (an interviewer must know what they interview for);
  * recruiters and hiring managers write them (a hiring manager usually owns the requisition, a recruiter publishes it).
- * Recruiters and hiring managers will diverge as CANDIDATE_* and APPLICATION_* permissions arrive.
+ *
+ * <p>Candidates are personal data, so least privilege: recruiters own the talent pool, hiring managers review it,
+ * interviewers get nothing yet (Interviews will grant access to the candidates they are actually assigned to).
  */
 public enum UserRole {
 
-    ORG_ADMIN(USER_VIEW, USER_MANAGE, ORGANIZATION_VIEW, ORGANIZATION_MANAGE, AUDIT_LOG_VIEW, JOB_VIEW, JOB_MANAGE),
-    RECRUITER(USER_VIEW, ORGANIZATION_VIEW, JOB_VIEW, JOB_MANAGE),
-    HIRING_MANAGER(USER_VIEW, ORGANIZATION_VIEW, JOB_VIEW, JOB_MANAGE),
+    ORG_ADMIN(USER_VIEW, USER_MANAGE, ORGANIZATION_VIEW, ORGANIZATION_MANAGE, AUDIT_LOG_VIEW, JOB_VIEW, JOB_MANAGE,
+            CANDIDATE_VIEW, CANDIDATE_MANAGE),
+    RECRUITER(USER_VIEW, ORGANIZATION_VIEW, JOB_VIEW, JOB_MANAGE, CANDIDATE_VIEW, CANDIDATE_MANAGE),
+    HIRING_MANAGER(USER_VIEW, ORGANIZATION_VIEW, JOB_VIEW, JOB_MANAGE, CANDIDATE_VIEW),
     INTERVIEWER(USER_VIEW, ORGANIZATION_VIEW, JOB_VIEW);
 
     private final Set<Permission> permissions;

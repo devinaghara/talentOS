@@ -1,12 +1,10 @@
 package com.talentOS.talentos.job.entity;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Locale;
-import java.util.Map;
 
 import com.talentOS.talentos.common.exception.BusinessRuleException;
+import com.talentOS.talentos.common.text.SkillNames;
 
 /**
  * Everything that describes a job, shared by {@link Job} and {@link JobTemplate}. A value object: it normalizes
@@ -85,27 +83,12 @@ public record JobDetails(
         return skills.stream().filter(skill -> skill.requirement() == requirement).map(JobSkill::name).toList();
     }
 
-    /**
-     * Keeps the recruiter's spelling and casing ("Spring Boot"), only
-     * trimming and collapsing whitespace. Duplicates are detected case-insensitively; the first spelling wins.
-     */
     private static List<String> normalizeSkills(List<String> raw) {
-        if (raw == null) {
-            return List.of();
-        }
-        Map<String, String> byKey = new LinkedHashMap<>(); // keeps insertion order
-        for (String name : raw) {
-            String cleaned = blankToNull(name);
-            if (cleaned != null) {
-                byKey.putIfAbsent(skillKey(cleaned), cleaned.replaceAll("\s+", " "));
-            }
-        }
-        return List.copyOf(byKey.values());
+        return SkillNames.normalize(raw);
     }
 
-    /** Locale.ROOT: lower-casing must not depend on the server's language (the Turkish dotless-i problem). */
     private static String skillKey(String name) {
-        return name.strip().replaceAll("\s+", " ").toLowerCase(Locale.ROOT);
+        return SkillNames.key(name);
     }
 
     private static String blankToNull(String value) {

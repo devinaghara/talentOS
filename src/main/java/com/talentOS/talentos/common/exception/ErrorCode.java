@@ -26,6 +26,9 @@ public enum ErrorCode {
     NOT_ACCEPTABLE(HttpStatus.NOT_ACCEPTABLE, "Requested response format is not supported"),
     CONFLICT(HttpStatus.CONFLICT, "Request conflicts with the current state of the resource"),
     UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Content type not supported"),
+    /** The uploaded file's CONTENT (checked from its bytes, not its name or declared type) is not an accepted format. */
+    UNSUPPORTED_FILE_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "This file type is not accepted"),
+    FILE_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "The uploaded file is too large"),
     BUSINESS_RULE_VIOLATION(HttpStatus.UNPROCESSABLE_CONTENT, "Business rule violated"),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred");
 
@@ -57,6 +60,7 @@ public enum ErrorCode {
             case 405 -> METHOD_NOT_ALLOWED;
             case 406 -> NOT_ACCEPTABLE;
             case 409 -> CONFLICT;
+            case 413 -> FILE_TOO_LARGE;
             case 415 -> UNSUPPORTED_MEDIA_TYPE;
             default -> status.is4xxClientError() ? BAD_REQUEST : INTERNAL_ERROR;
         };

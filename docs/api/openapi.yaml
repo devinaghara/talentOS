@@ -15,12 +15,18 @@ tags:
 - name: My organization
   description: View (ORGANIZATION_VIEW) and rename (ORGANIZATION_MANAGE) your own
     organization
+- name: Resumes
+  description: "A candidate's resume files. Read/download: CANDIDATE_VIEW. Upload/delete:\
+    \ CANDIDATE_MANAGE."
 - name: Auth
   description: "Registration, login, token refresh and logout"
 - name: Jobs
   description: "Open positions of your organization. Read: JOB_VIEW. Write: JOB_MANAGE."
 - name: Organizations (platform)
   description: Tenant management for platform staff. Requires PLATFORM_ORGANIZATION_MANAGE.
+- name: Candidates
+  description: "Your organization's talent pool (personal data). Read: CANDIDATE_VIEW.\
+    \ Write: CANDIDATE_MANAGE."
 - name: Job templates
   description: "Reusable starting points for jobs. Read: JOB_VIEW. Write: JOB_MANAGE."
 - name: Users
@@ -553,6 +559,126 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiErrorResponse"
       x-required-permission: JOB_MANAGE
+  /api/v1/candidates/{id}:
+    get:
+      tags:
+      - Candidates
+      summary: Get a candidate
+      description: '**Requires permission:** `CANDIDATE_VIEW`'
+      operationId: get_5
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CandidateResponse"
+        "404":
+          description: "Not found, or belongs to another organization"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "401":
+          description: "Missing, invalid or expired access token"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "403":
+          description: Your role is not allowed to perform this action
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      x-required-permission: CANDIDATE_VIEW
+    put:
+      tags:
+      - Candidates
+      summary: Replace a candidate's profile
+      description: |-
+        Lists (skills, experience, education, links) are replaced as a whole.
+
+        **Requires permission:** `CANDIDATE_MANAGE`
+      operationId: update_4
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CandidateRequest"
+        required: true
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CandidateResponse"
+        "409":
+          description: Another candidate already has this email
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "401":
+          description: "Missing, invalid or expired access token"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "403":
+          description: Your role is not allowed to perform this action
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      x-required-permission: CANDIDATE_MANAGE
+    delete:
+      tags:
+      - Candidates
+      summary: Delete a candidate and all their resumes
+      description: |-
+        Permanent erasure of the person's data. Audited.
+
+        **Requires permission:** `CANDIDATE_MANAGE`
+      operationId: delete_3
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          description: "Missing, invalid or expired access token"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "403":
+          description: Your role is not allowed to perform this action
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      x-required-permission: CANDIDATE_MANAGE
   /api/v1/users:
     get:
       tags:
@@ -1356,6 +1482,261 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiErrorResponse"
       x-required-permission: JOB_MANAGE
+  /api/v1/candidates:
+    get:
+      tags:
+      - Candidates
+      summary: Search candidates
+      description: |-
+        All filters are optional and combined with AND. Sortable by: firstName, lastName, email, yearsOfExperience, createdAt, updatedAt.
+
+        **Requires permission:** `CANDIDATE_VIEW`
+      operationId: search_1
+      parameters:
+      - name: q
+        in: query
+        description: "Text in the full name, email or headline (case-insensitive)"
+        required: false
+        schema:
+          type: string
+          maxLength: 100
+          minLength: 0
+        example: riya
+      - name: skill
+        in: query
+        description: Exact skill name (case-insensitive)
+        required: false
+        schema:
+          type: string
+          maxLength: 60
+          minLength: 0
+        example: Java
+      - name: location
+        in: query
+        description: Text in the location (case-insensitive)
+        required: false
+        schema:
+          type: string
+          maxLength: 150
+          minLength: 0
+        example: pune
+      - name: source
+        in: query
+        description: Where the candidate came from
+        required: false
+        schema:
+          type: string
+          enum:
+          - REFERRAL
+          - CAREERS_PAGE
+          - JOB_BOARD
+          - LINKEDIN
+          - AGENCY
+          - SOURCED
+          - OTHER
+      - name: minYearsOfExperience
+        in: query
+        description: At least this many years of experience
+        required: false
+        schema:
+          type: integer
+          format: int32
+          maximum: 60
+          minimum: 0
+        example: 3
+      - name: page
+        in: query
+        description: Zero-based page index (0..N)
+        required: false
+        schema:
+          type: integer
+          default: 0
+          minimum: 0
+      - name: size
+        in: query
+        description: The size of the page to be returned
+        required: false
+        schema:
+          type: integer
+          default: 20
+          minimum: 1
+      - name: sort
+        in: query
+        description: "Sorting criteria in the format: property,(asc|desc). Default\
+          \ sort order is ascending. Multiple sort criteria are supported."
+        required: false
+        schema:
+          type: array
+          default:
+          - "createdAt,DESC"
+          items:
+            type: string
+      responses:
+        "200":
+          description: A page of candidates
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PageResponseCandidateResponse"
+        "401":
+          description: "Missing, invalid or expired access token"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "403":
+          description: Your role is not allowed to perform this action
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      x-required-permission: CANDIDATE_VIEW
+    post:
+      tags:
+      - Candidates
+      summary: Add a candidate
+      description: '**Requires permission:** `CANDIDATE_MANAGE`'
+      operationId: create_4
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CandidateRequest"
+        required: true
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CandidateResponse"
+        "409":
+          description: A candidate with this email already exists in your organization
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "422":
+          description: Dates out of order or a non-http(s) link
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "401":
+          description: "Missing, invalid or expired access token"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "403":
+          description: Your role is not allowed to perform this action
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      x-required-permission: CANDIDATE_MANAGE
+  /api/v1/candidates/{candidateId}/resumes:
+    get:
+      tags:
+      - Resumes
+      summary: "List a candidate's resumes, newest first"
+      description: '**Requires permission:** `CANDIDATE_VIEW`'
+      operationId: list_3
+      parameters:
+      - name: candidateId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: Metadata only
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/ResumeResponse"
+        "404":
+          description: "Candidate not found, or belongs to another organization"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "401":
+          description: "Missing, invalid or expired access token"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "403":
+          description: Your role is not allowed to perform this action
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      x-required-permission: CANDIDATE_VIEW
+    post:
+      tags:
+      - Resumes
+      summary: "Upload a resume (PDF or DOCX, max 5 MB)"
+      description: |-
+        multipart/form-data with one part named 'file'. The type is detected from the file's content.
+
+        **Requires permission:** `CANDIDATE_MANAGE`
+      operationId: upload
+      parameters:
+      - name: candidateId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      requestBody:
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                file:
+                  type: string
+                  format: binary
+              required:
+              - file
+      responses:
+        "201":
+          description: Stored; becomes the candidate's current resume
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ResumeResponse"
+        "413":
+          description: Larger than 5 MB
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "415":
+          description: "Not a PDF or DOCX (whatever its name says), or a macro-enabled\
+            \ document"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "401":
+          description: "Missing, invalid or expired access token"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "403":
+          description: Your role is not allowed to perform this action
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      x-required-permission: CANDIDATE_MANAGE
   /api/v1/auth/verify-email:
     post:
       tags:
@@ -1601,6 +1982,60 @@ paths:
               schema:
                 $ref: "#/components/schemas/HealthResponse"
       security: []
+  /api/v1/candidates/{candidateId}/resumes/{resumeId}/content:
+    get:
+      tags:
+      - Resumes
+      summary: Download a resume
+      description: |-
+        Every download is recorded in the audit log.
+
+        **Requires permission:** `CANDIDATE_VIEW`
+      operationId: download
+      parameters:
+      - name: candidateId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: resumeId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "200":
+          description: The file
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+            application/vnd.openxmlformats-officedocument.wordprocessingml.document:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: "Not found, or belongs to another candidate/organization"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "401":
+          description: "Missing, invalid or expired access token"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "403":
+          description: Your role is not allowed to perform this action
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      x-required-permission: CANDIDATE_VIEW
   /api/v1/auth/me:
     get:
       tags:
@@ -1629,7 +2064,7 @@ paths:
         Newest first. Read-only: entries can never be changed or deleted.
 
         **Requires permission:** `AUDIT_LOG_VIEW`
-      operationId: list_3
+      operationId: list_4
       parameters:
       - name: action
         in: query
@@ -1654,6 +2089,8 @@ paths:
           - ORGANIZATION_SUSPENDED
           - ORGANIZATION_ACTIVATED
           - ORGANIZATION_DELETED
+          - CANDIDATE_DELETED
+          - RESUME_DOWNLOADED
       - name: page
         in: query
         description: Zero-based page index (0..N)
@@ -1701,6 +2138,42 @@ paths:
               schema:
                 $ref: "#/components/schemas/ApiErrorResponse"
       x-required-permission: AUDIT_LOG_VIEW
+  /api/v1/candidates/{candidateId}/resumes/{resumeId}:
+    delete:
+      tags:
+      - Resumes
+      summary: Delete a resume
+      description: '**Requires permission:** `CANDIDATE_MANAGE`'
+      operationId: delete_4
+      parameters:
+      - name: candidateId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      - name: resumeId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      responses:
+        "204":
+          description: Deleted; the file is removed after the commit
+        "401":
+          description: "Missing, invalid or expired access token"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+        "403":
+          description: Your role is not allowed to perform this action
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ApiErrorResponse"
+      x-required-permission: CANDIDATE_MANAGE
 components:
   schemas:
     UpdateUserRequest:
@@ -2000,6 +2473,239 @@ components:
         updatedAt:
           type: string
           format: date-time
+    CandidateRequest:
+      type: object
+      properties:
+        firstName:
+          type: string
+          example: Riya
+          maxLength: 100
+          minLength: 0
+        lastName:
+          type: string
+          example: Sharma
+          maxLength: 100
+          minLength: 0
+        email:
+          type: string
+          format: email
+          example: riya.sharma@example.com
+          maxLength: 254
+          minLength: 0
+        phone:
+          type: string
+          example: +91 98765 43210
+          maxLength: 30
+          minLength: 0
+        headline:
+          type: string
+          example: "Backend engineer, payments"
+          maxLength: 150
+          minLength: 0
+        location:
+          type: string
+          example: "Pune, India"
+          maxLength: 150
+          minLength: 0
+        summary:
+          type: string
+          maxLength: 2000
+          minLength: 0
+        yearsOfExperience:
+          type: integer
+          format: int32
+          example: 5
+          maximum: 60
+          minimum: 0
+        source:
+          type: string
+          enum:
+          - REFERRAL
+          - CAREERS_PAGE
+          - JOB_BOARD
+          - LINKEDIN
+          - AGENCY
+          - SOURCED
+          - OTHER
+          example: REFERRAL
+        skills:
+          type: array
+          example:
+          - Java
+          - Spring Boot
+          - PostgreSQL
+          items:
+            type: string
+            maxLength: 60
+            minLength: 0
+          maxItems: 50
+          minItems: 0
+        experience:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkExperienceDto"
+          maxItems: 30
+          minItems: 0
+        education:
+          type: array
+          items:
+            $ref: "#/components/schemas/EducationDto"
+          maxItems: 15
+          minItems: 0
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/LinkDto"
+          maxItems: 10
+          minItems: 0
+      required:
+      - email
+      - firstName
+      - lastName
+    EducationDto:
+      type: object
+      properties:
+        institution:
+          type: string
+          example: "College of Engineering, Pune"
+          maxLength: 150
+          minLength: 0
+        degree:
+          type: string
+          example: B.Tech
+          maxLength: 150
+          minLength: 0
+        fieldOfStudy:
+          type: string
+          example: Computer Science
+          maxLength: 150
+          minLength: 0
+        startYear:
+          type: integer
+          format: int32
+          example: 2015
+          maximum: 2100
+          minimum: 1900
+        endYear:
+          type: integer
+          format: int32
+          example: 2019
+          maximum: 2100
+          minimum: 1900
+      required:
+      - institution
+    LinkDto:
+      type: object
+      properties:
+        type:
+          type: string
+          enum:
+          - LINKEDIN
+          - GITHUB
+          - PORTFOLIO
+          - WEBSITE
+          - OTHER
+          example: GITHUB
+        url:
+          type: string
+          example: https://github.com/riya
+          maxLength: 500
+          minLength: 0
+          pattern: (?i)^https?://\S+$
+      required:
+      - type
+      - url
+    WorkExperienceDto:
+      type: object
+      properties:
+        title:
+          type: string
+          example: Backend Engineer
+          maxLength: 150
+          minLength: 0
+        company:
+          type: string
+          example: Globex
+          maxLength: 150
+          minLength: 0
+        startDate:
+          type: string
+          format: date
+          example: 2021-04-01
+        endDate:
+          type: string
+          format: date
+          description: Leave empty for the current position
+          example: 2024-06-30
+        description:
+          type: string
+          maxLength: 2000
+          minLength: 0
+      required:
+      - company
+      - startDate
+      - title
+    CandidateResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        organizationId:
+          type: string
+          format: uuid
+        firstName:
+          type: string
+        lastName:
+          type: string
+        email:
+          type: string
+        phone:
+          type: string
+        headline:
+          type: string
+        location:
+          type: string
+        summary:
+          type: string
+        yearsOfExperience:
+          type: integer
+          format: int32
+        source:
+          type: string
+          enum:
+          - REFERRAL
+          - CAREERS_PAGE
+          - JOB_BOARD
+          - LINKEDIN
+          - AGENCY
+          - SOURCED
+          - OTHER
+        skills:
+          type: array
+          items:
+            type: string
+        experience:
+          type: array
+          items:
+            $ref: "#/components/schemas/WorkExperienceDto"
+        education:
+          type: array
+          items:
+            $ref: "#/components/schemas/EducationDto"
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/LinkDto"
+        createdByUserId:
+          type: string
+          format: uuid
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
     CreateUserRequest:
       type: object
       properties:
@@ -2057,6 +2763,35 @@ components:
           pattern: "^[a-z0-9]+(?:-[a-z0-9]+)*$"
       required:
       - name
+    ResumeResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        candidateId:
+          type: string
+          format: uuid
+        fileName:
+          type: string
+        format:
+          type: string
+          enum:
+          - PDF
+          - DOCX
+        contentType:
+          type: string
+        sizeBytes:
+          type: integer
+          format: int64
+        sha256:
+          type: string
+        uploadedByUserId:
+          type: string
+          format: uuid
+        uploadedAt:
+          type: string
+          format: date-time
     AccountTokenRequest:
       type: object
       properties:
@@ -2289,6 +3024,25 @@ components:
         timestamp:
           type: string
           format: date-time
+    PageResponseCandidateResponse:
+      type: object
+      properties:
+        content:
+          type: array
+          items:
+            $ref: "#/components/schemas/CandidateResponse"
+        page:
+          type: integer
+          format: int32
+        size:
+          type: integer
+          format: int32
+        totalElements:
+          type: integer
+          format: int64
+        totalPages:
+          type: integer
+          format: int32
     CurrentUserResponse:
       type: object
       properties:
@@ -2325,6 +3079,8 @@ components:
             - AUDIT_LOG_VIEW
             - JOB_VIEW
             - JOB_MANAGE
+            - CANDIDATE_VIEW
+            - CANDIDATE_MANAGE
             - PLATFORM_ORGANIZATION_MANAGE
         organization:
           $ref: "#/components/schemas/OrganizationSummary"
@@ -2372,6 +3128,8 @@ components:
           - ORGANIZATION_SUSPENDED
           - ORGANIZATION_ACTIVATED
           - ORGANIZATION_DELETED
+          - CANDIDATE_DELETED
+          - RESUME_DOWNLOADED
         outcome:
           type: string
           enum:

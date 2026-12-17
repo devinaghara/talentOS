@@ -9,6 +9,14 @@ public record AuditTarget(String type, UUID id) {
         return new AuditTarget("USER", id);
     }
 
+    public static AuditTarget candidate(UUID id) {
+        return new AuditTarget("CANDIDATE", id);
+    }
+
+    public static AuditTarget resume(UUID id) {
+        return new AuditTarget("RESUME", id);
+    }
+
     public static AuditTarget organization(UUID id) {
         return new AuditTarget("ORGANIZATION", id);
     }

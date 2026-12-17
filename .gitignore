@@ -1,6 +1,9 @@
 HELP.md
 target/
 
+### Local uploads (FileStorage local adapter) ###
+/data/
+
 ### Local secrets ###
 .env
 application-local.yml

@@ -21,6 +21,9 @@ import org.springframework.test.context.ActiveProfiles;
 import com.talentOS.talentos.audit.entity.AuditAction;
 import com.talentOS.talentos.audit.entity.AuditOutcome;
 import com.talentOS.talentos.auth.entity.AccountTokenPurpose;
+import com.talentOS.talentos.candidate.entity.CandidateSource;
+import com.talentOS.talentos.candidate.entity.LinkType;
+import com.talentOS.talentos.candidate.entity.ResumeFormat;
 import com.talentOS.talentos.job.entity.EmploymentType;
 import com.talentOS.talentos.job.entity.JobStatus;
 import com.talentOS.talentos.job.entity.SkillRequirement;
@@ -60,7 +63,10 @@ class EnumCheckConstraintsTest {
             Map.entry("job_skills_requirement_check", SkillRequirement.class),
             Map.entry("job_templates_workplace_type_check", WorkplaceType.class),
             Map.entry("job_templates_employment_type_check", EmploymentType.class),
-            Map.entry("job_template_skills_requirement_check", SkillRequirement.class));
+            Map.entry("job_template_skills_requirement_check", SkillRequirement.class),
+            Map.entry("candidates_source_check", CandidateSource.class),
+            Map.entry("candidate_links_type_check", LinkType.class),
+            Map.entry("candidate_resumes_format_check", ResumeFormat.class));
 
     private static final Pattern QUOTED = Pattern.compile("'([^']+)'");
 

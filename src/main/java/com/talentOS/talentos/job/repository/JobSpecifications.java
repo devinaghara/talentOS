@@ -9,6 +9,7 @@ import jakarta.persistence.criteria.Subquery;
 
 import org.springframework.data.jpa.domain.Specification;
 
+import com.talentOS.talentos.common.text.SkillNames;
 import com.talentOS.talentos.job.dto.JobSearchCriteria;
 import com.talentOS.talentos.job.entity.Job;
 import com.talentOS.talentos.job.entity.JobSkill;
@@ -88,7 +89,7 @@ public final class JobSpecifications {
      * {@code correlate(root)} makes the subquery refer to the outer job: "...where job_skills.job_id = jobs.id".
      */
     static Specification<Job> hasSkill(String skill) {
-        String wanted = skill.strip().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+        String wanted = SkillNames.key(skill);
         return (root, query, cb) -> {
             Subquery<Integer> subquery = query.subquery(Integer.class);
             Root<Job> sameJob = subquery.correlate(root);

@@ -2,6 +2,7 @@ package com.talentOS.talentos.common.tenant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
@@ -23,12 +24,14 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import com.talentOS.talentos.support.AuthTestClient;
 import com.talentOS.talentos.support.AuthTestClient.Session;
+import com.talentOS.talentos.support.TestFiles;
 import org.springframework.context.annotation.Import;
 import com.talentOS.talentos.support.TestcontainersConfiguration;
 
@@ -61,6 +64,8 @@ class CrossTenantIsolationIntegrationTest {
     private String globexMemberId;
     private String globexJobId;
     private String globexTemplateId;
+    private String globexCandidateId;
+    private String globexResumeId;
 
     @BeforeAll
     void createTwoTenants() throws Exception {
@@ -84,7 +89,20 @@ class CrossTenantIsolationIntegrationTest {
                 "{\"name\": \"Globex template\", \"job\": " + JOB + "}"), "$.id");
         postJson(acmeAdmin, "/api/v1/jobs", JOB); // so Acme's lists are not trivially empty
         postJson(acmeAdmin, "/api/v1/job-templates", "{\"name\": \"Acme template\", \"job\": " + JOB + "}");
+
+        globexCandidateId = JsonPath.read(postJson(globexAdmin, "/api/v1/candidates", CANDIDATE), "$.id");
+        globexResumeId = JsonPath.read(mockMvc.perform(multipart("/api/v1/candidates/" + globexCandidateId + "/resumes")
+                        .file(new MockMultipartFile("file", "cv.pdf", "application/pdf", TestFiles.pdf()))
+                        .header(HttpHeaders.AUTHORIZATION, globexAdmin.bearer()))
+                .andReturn().getResponse().getContentAsString(), "$.id");
+        // Acme has a candidate with the SAME email: allowed (unique per organization), and must not collide.
+        postJson(acmeAdmin, "/api/v1/candidates", CANDIDATE);
     }
+
+    private static final String CANDIDATE = """
+            {"firstName": "Globex", "lastName": "Secret", "email": "secret.candidate@example.com", "skills": ["Java"]}
+            """;
+
 
     private static final String JOB = """
             {"title": "Globex secret job", "description": "d", "workplaceType": "ONSITE", "employmentType": "FULL_TIME",
@@ -112,8 +130,16 @@ class CrossTenantIsolationIntegrationTest {
                 Arguments.of(HttpMethod.PUT, "/api/v1/job-templates/" + globexTemplateId,
                         "{\"name\": \"Hijacked\", \"job\": " + JOB + "}"),
                 Arguments.of(HttpMethod.POST, "/api/v1/job-templates/" + globexTemplateId + "/jobs", null),
-                Arguments.of(HttpMethod.DELETE, "/api/v1/job-templates/" + globexTemplateId, null)
-                // ---- add candidates, applications... here as those modules arrive ----
+                Arguments.of(HttpMethod.DELETE, "/api/v1/job-templates/" + globexTemplateId, null),
+                // ---- candidates and resumes ----
+                Arguments.of(HttpMethod.GET, "/api/v1/candidates/" + globexCandidateId, null),
+                Arguments.of(HttpMethod.PUT, "/api/v1/candidates/" + globexCandidateId,
+                        "{\"firstName\": \"Hacked\", \"lastName\": \"X\", \"email\": \"hacked@example.com\"}"),
+                Arguments.of(HttpMethod.DELETE, "/api/v1/candidates/" + globexCandidateId, null),
+                Arguments.of(HttpMethod.GET, "/api/v1/candidates/" + globexCandidateId + "/resumes", null),
+                Arguments.of(HttpMethod.GET, "/api/v1/candidates/" + globexCandidateId + "/resumes/" + globexResumeId + "/content", null),
+                Arguments.of(HttpMethod.DELETE, "/api/v1/candidates/" + globexCandidateId + "/resumes/" + globexResumeId, null)
+                // ---- add applications... here as that module arrives ----
         );
     }
 
@@ -146,6 +172,11 @@ class CrossTenantIsolationIntegrationTest {
         List<String> templateOrgs = JsonPath.read(list("/api/v1/job-templates?size=100"), "$.content[*].organizationId");
         assertThat(templateOrgs).isNotEmpty().containsOnly(acmeOrgId);
 
+        List<String> candidateOrgs = JsonPath.read(list("/api/v1/candidates?size=100"), "$.content[*].organizationId");
+        assertThat(candidateOrgs).isNotEmpty().containsOnly(acmeOrgId);
+        List<String> candidatesByEmail = JsonPath.read(list("/api/v1/candidates?q=secret.candidate&size=100"), "$.content[*].id");
+        assertThat(candidatesByEmail).hasSize(1).doesNotContain(globexCandidateId);
+
         String currentOrg = JsonPath.read(list("/api/v1/organizations/current"), "$.id");
         assertThat(currentOrg).isEqualTo(acmeOrgId);
     }
@@ -168,6 +199,15 @@ class CrossTenantIsolationIntegrationTest {
         String globexJob = list(globexAdmin, "/api/v1/jobs/" + globexJobId);
         assertThat(JsonPath.<String>read(globexJob, "$.status")).isEqualTo("DRAFT");
         assertThat(JsonPath.<String>read(globexJob, "$.title")).isEqualTo("Globex secret job");
+
+        mockMvc.perform(multipart("/api/v1/candidates/" + globexCandidateId + "/resumes")
+                .file(new MockMultipartFile("file", "x.pdf", "application/pdf", TestFiles.pdf()))
+                .header(HttpHeaders.AUTHORIZATION, acmeAdmin.bearer()))
+                .andExpect(result -> assertThat(result.getResponse().getStatus()).isEqualTo(404));
+        String globexResumes = list(globexAdmin, "/api/v1/candidates/" + globexCandidateId + "/resumes");
+        assertThat(JsonPath.<List<String>>read(globexResumes, "$[*].id")).containsExactly(globexResumeId);
+        assertThat(JsonPath.<String>read(list(globexAdmin, "/api/v1/candidates/" + globexCandidateId), "$.firstName"))
+                .isEqualTo("Globex");
     }
 
     private String postJson(Session session, String url, String json) throws Exception {

@@ -26,7 +26,13 @@ public enum AuditAction {
     ORGANIZATION_RENAMED(AuditOutcome.SUCCESS),
     ORGANIZATION_SUSPENDED(AuditOutcome.SUCCESS),
     ORGANIZATION_ACTIVATED(AuditOutcome.SUCCESS),
-    ORGANIZATION_DELETED(AuditOutcome.SUCCESS);
+    ORGANIZATION_DELETED(AuditOutcome.SUCCESS),
+
+    // ---- personal data (candidates) -------------------------------------------------------
+    /** A candidate and all their resumes were erased. */
+    CANDIDATE_DELETED(AuditOutcome.SUCCESS),
+    /** Someone opened a candidate's resume: who looked at whose CV, and when. */
+    RESUME_DOWNLOADED(AuditOutcome.SUCCESS);
 
     private final AuditOutcome outcome;
 

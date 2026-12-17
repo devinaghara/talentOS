@@ -5,6 +5,8 @@ import jakarta.persistence.Embeddable;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 
+import com.talentOS.talentos.common.text.SkillNames;
+
 /**
  * One skill line of a job or template. An {@code @Embeddable}: a value with no id of its own, stored in the
  * owner's collection table (job_skills / job_template_skills) and deleted with its owner.
@@ -22,5 +24,5 @@ public record JobSkill(
         SkillRequirement requirement
 ) {
 
-    public static final int NAME_MAX_LENGTH = 60;
+    public static final int NAME_MAX_LENGTH = SkillNames.MAX_LENGTH;
 }

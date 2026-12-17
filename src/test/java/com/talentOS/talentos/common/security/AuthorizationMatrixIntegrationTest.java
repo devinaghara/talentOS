@@ -1,6 +1,7 @@
 package com.talentOS.talentos.common.security;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.request;
 
 import java.util.Arrays;
@@ -25,12 +26,16 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.AbstractMockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 
 import com.talentOS.talentos.auth.service.AccessTokenService;
 import com.talentOS.talentos.support.AuthTestClient;
+import com.talentOS.talentos.support.TestFiles;
 import com.talentOS.talentos.user.entity.UserRole;
 import org.springframework.context.annotation.Import;
 import com.talentOS.talentos.support.TestcontainersConfiguration;
@@ -63,6 +68,8 @@ class AuthorizationMatrixIntegrationTest {
     private String targetUserId;
     private String targetJobId;
     private String targetTemplateId;
+    private String targetCandidateId;
+    private String targetResumeId;
 
     @BeforeAll
     void createOneUserPerRole() throws Exception {
@@ -83,6 +90,10 @@ class AuthorizationMatrixIntegrationTest {
         targetUserId = JsonPath.read(createUser(adminToken, "target-" + id + "@matrix.com", UserRole.RECRUITER), "$.id");
         targetJobId = JsonPath.read(post(adminToken, "/api/v1/jobs", JOB), "$.id");
         targetTemplateId = JsonPath.read(post(adminToken, "/api/v1/job-templates", template()), "$.id");
+        targetCandidateId = JsonPath.read(post(adminToken, "/api/v1/candidates", candidate()), "$.id");
+        targetResumeId = JsonPath.read(mockMvc.perform(multipart("/api/v1/candidates/" + targetCandidateId + "/resumes")
+                        .file(resumeFile()).header(HttpHeaders.AUTHORIZATION, AuthTestClient.bearer(adminToken)))
+                .andReturn().getResponse().getContentAsString(), "$.id");
         superAdminToken = accessTokenService.issue(UUID.randomUUID(), null, PlatformRole.SUPER_ADMIN.name()).value();
     }
 
@@ -121,7 +132,20 @@ class AuthorizationMatrixIntegrationTest {
                 new Endpoint(HttpMethod.POST, "/api/v1/job-templates", AuthorizationMatrixIntegrationTest::template, Permission.JOB_MANAGE),
                 new Endpoint(HttpMethod.PUT, "/api/v1/job-templates/{template}", AuthorizationMatrixIntegrationTest::template, Permission.JOB_MANAGE),
                 new Endpoint(HttpMethod.POST, "/api/v1/job-templates/{template}/jobs", () -> null, Permission.JOB_MANAGE),
-                new Endpoint(HttpMethod.DELETE, "/api/v1/job-templates/{template}", () -> null, Permission.JOB_MANAGE));
+                new Endpoint(HttpMethod.DELETE, "/api/v1/job-templates/{template}", () -> null, Permission.JOB_MANAGE),
+                // ---- candidates ----
+                new Endpoint(HttpMethod.GET, "/api/v1/candidates", () -> null, Permission.CANDIDATE_VIEW),
+                new Endpoint(HttpMethod.GET, "/api/v1/candidates/{candidate}", () -> null, Permission.CANDIDATE_VIEW),
+                new Endpoint(HttpMethod.POST, "/api/v1/candidates", AuthorizationMatrixIntegrationTest::candidate, Permission.CANDIDATE_MANAGE),
+                new Endpoint(HttpMethod.PUT, "/api/v1/candidates/{candidate}",
+                        () -> "{\"firstName\": \"T\", \"lastName\": \"C\", \"email\": \"target-candidate@matrix.com\"}",
+                        Permission.CANDIDATE_MANAGE),
+                // ---- resumes (the upload is a real multipart request) ----
+                new Endpoint(HttpMethod.GET, "/api/v1/candidates/{candidate}/resumes", () -> null, Permission.CANDIDATE_VIEW),
+                new Endpoint(HttpMethod.GET, "/api/v1/candidates/{candidate}/resumes/{resume}/content", () -> null, Permission.CANDIDATE_VIEW),
+                Endpoint.upload("/api/v1/candidates/{candidate}/resumes", Permission.CANDIDATE_MANAGE),
+                new Endpoint(HttpMethod.DELETE, "/api/v1/candidates/{candidate}/resumes/{resume}", () -> null, Permission.CANDIDATE_MANAGE),
+                new Endpoint(HttpMethod.DELETE, "/api/v1/candidates/{candidate}", () -> null, Permission.CANDIDATE_MANAGE));
 
         return endpoints.flatMap(endpoint -> Stream.concat(
                 Arrays.stream(UserRole.values()).map(role -> Arguments.of(role.name(), endpoint, role.permissions())),
@@ -135,7 +159,9 @@ class AuthorizationMatrixIntegrationTest {
         String token = role.equals(PlatformRole.SUPER_ADMIN.name()) ? superAdminToken : tokens.get(UserRole.valueOf(role));
         boolean shouldBeAllowed = rolePermissions.contains(endpoint.required());
 
-        MockHttpServletResponse response = mockMvc.perform(endpoint.toRequest(targetUserId, targetJobId, targetTemplateId)
+        MockHttpServletResponse response = mockMvc.perform(endpoint.toRequest(Map.of("{target}", targetUserId,
+                        "{job}", targetJobId, "{template}", targetTemplateId, "{candidate}", targetCandidateId,
+                        "{resume}", targetResumeId))
                         .header(HttpHeaders.AUTHORIZATION, AuthTestClient.bearer(token)))
                 .andReturn().getResponse();
 
@@ -162,6 +188,15 @@ class AuthorizationMatrixIntegrationTest {
              "requiredSkills": ["Java"]}
             """;
 
+    /** Unique email per call: candidate emails are unique per organization. */
+    private static String candidate() {
+        return "{\"firstName\": \"C\", \"lastName\": \"M\", \"email\": \"c-" + AuthTestClient.unique() + "@matrix.com\"}";
+    }
+
+    private static MockMultipartFile resumeFile() {
+        return new MockMultipartFile("file", "cv.pdf", "application/pdf", TestFiles.pdf());
+    }
+
     /** Unique name per call: template names are unique per organization. */
     private static String template() {
         return "{\"name\": \"Template " + AuthTestClient.unique() + "\", \"job\": " + JOB + "}";
@@ -173,11 +208,26 @@ class AuthorizationMatrixIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
     }
 
-    record Endpoint(HttpMethod method, String path, Supplier<String> body, Permission required) {
+    /** {@code multipart}: send a real file upload instead of a JSON body. */
+    record Endpoint(HttpMethod method, String path, Supplier<String> body, Permission required, boolean multipart) {
 
-        MockHttpServletRequestBuilder toRequest(String targetUserId, String targetJobId, String targetTemplateId) {
-            MockHttpServletRequestBuilder builder = request(method, path.replace("{target}", targetUserId)
-                    .replace("{job}", targetJobId).replace("{template}", targetTemplateId));
+        Endpoint(HttpMethod method, String path, Supplier<String> body, Permission required) {
+            this(method, path, body, required, false);
+        }
+
+        static Endpoint upload(String path, Permission required) {
+            return new Endpoint(HttpMethod.POST, path, () -> null, required, true);
+        }
+
+        AbstractMockHttpServletRequestBuilder<?> toRequest(Map<String, String> placeholders) {
+            String url = path;
+            for (Map.Entry<String, String> placeholder : placeholders.entrySet()) {
+                url = url.replace(placeholder.getKey(), placeholder.getValue());
+            }
+            if (multipart) {
+                return MockMvcRequestBuilders.multipart(url).file(resumeFile());
+            }
+            MockHttpServletRequestBuilder builder = request(method, url);
             String json = body.get(); // fresh body per call (unique emails/names)
             return json == null ? builder : builder.contentType(MediaType.APPLICATION_JSON).content(json);
         }
