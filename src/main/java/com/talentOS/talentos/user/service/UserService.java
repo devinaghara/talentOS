@@ -6,7 +6,6 @@ import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Pageable;
-import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,12 +13,11 @@ import org.springframework.transaction.annotation.Transactional;
 import com.talentOS.talentos.audit.entity.AuditAction;
 import com.talentOS.talentos.audit.entity.AuditTarget;
 import com.talentOS.talentos.audit.service.AuditService;
-import com.talentOS.talentos.common.exception.ApiException;
 import com.talentOS.talentos.common.exception.BusinessRuleException;
 import com.talentOS.talentos.common.exception.ConflictException;
-import com.talentOS.talentos.common.exception.ErrorCode;
 import com.talentOS.talentos.common.exception.ResourceNotFoundException;
 import com.talentOS.talentos.common.persistence.ConstraintViolations;
+import com.talentOS.talentos.common.persistence.SortWhitelist;
 import com.talentOS.talentos.common.response.PageResponse;
 import com.talentOS.talentos.common.security.AuthenticatedUser;
 import com.talentOS.talentos.organization.entity.Organization;
@@ -86,7 +84,7 @@ public class UserService {
     }
 
     public PageResponse<UserResponse> list(AuthenticatedUser actor, Pageable pageable) {
-        validateSort(pageable.getSort());
+        SortWhitelist.require(pageable.getSort(), SORTABLE_FIELDS);
         return PageResponse.from(
                 userRepository.findAllByOrganizationId(actor.organizationId(), pageable).map(UserMapper::toResponse));
     }
@@ -183,16 +181,6 @@ public class UserService {
                 organizationId, UserRole.ORG_ADMIN, UserStatus.ACTIVE);
         if (activeAdmins <= 1) {
             throw new BusinessRuleException("An organization must keep at least one active ORG_ADMIN");
-        }
-    }
-
-    private static void validateSort(Sort sort) {
-        for (Sort.Order order : sort) {
-            if (!SORTABLE_FIELDS.contains(order.getProperty())) {
-                throw new ApiException(ErrorCode.INVALID_PARAMETER,
-                        "Cannot sort by '%s'. Allowed: %s".formatted(order.getProperty(),
-                                String.join(", ", SORTABLE_FIELDS.stream().sorted().toList())));
-            }
         }
     }
 

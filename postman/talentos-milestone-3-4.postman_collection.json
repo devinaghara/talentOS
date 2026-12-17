@@ -2370,6 +2370,415 @@
           ]
         }
       ]
+    },
+    {
+      "name": "7. Jobs and job templates (M7.1)",
+      "description": "Run after folders 1-3 (needs accessToken, orgId and otherAccessToken).",
+      "item": [
+        {
+          "name": "1. Create a job (starts as DRAFT, skills normalized)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/jobs",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Senior Backend Engineer\",\n  \"description\": \"Design and run the services behind our hiring platform.\",\n  \"department\": \"Engineering\",\n  \"location\": \"Pune, India\",\n  \"workplaceType\": \"HYBRID\",\n  \"employmentType\": \"FULL_TIME\",\n  \"minExperienceYears\": 4,\n  \"maxExperienceYears\": 8,\n  \"requiredSkills\": [\"Java\", \" Spring   Boot \", \"java\"],\n  \"preferredSkills\": [\"Kubernetes\"]\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "const j = pm.response.json();",
+                  "pm.test(\"DRAFT in my organization\", () => {",
+                  "    pm.expect(j.status).to.eql(\"DRAFT\");",
+                  "    pm.expect(j.organizationId).to.eql(pm.collectionVariables.get(\"orgId\"));",
+                  "});",
+                  "pm.test(\"Skills trimmed and de-duplicated ignoring case\", () => pm.expect(j.requiredSkills).to.eql([\"Java\", \"Spring Boot\"]));",
+                  "pm.collectionVariables.set(\"jobId\", j.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Create an incomplete draft (no description, no skills)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/jobs",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Half-written job\",\n  \"workplaceType\": \"ONSITE\",\n  \"employmentType\": \"FULL_TIME\"\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"incompleteJobId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. Publish the incomplete draft → 422",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/jobs/{{incompleteJobId}}/publish"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"Says what is missing\", () => pm.expect(pm.response.json().message).to.include(\"at least one required skill\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Min experience above max → 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/jobs",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"Bad range\",\n  \"workplaceType\": \"REMOTE\",\n  \"employmentType\": \"CONTRACT\",\n  \"minExperienceYears\": 9,\n  \"maxExperienceYears\": 2\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"Business rule\", () => pm.expect(pm.response.json().code).to.eql(\"BUSINESS_RULE_VIOLATION\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5. Publish the job (DRAFT → PUBLISHED)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/jobs/{{jobId}}/publish"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"PUBLISHED with a timestamp\", () => {",
+                  "    pm.expect(pm.response.json().status).to.eql(\"PUBLISHED\");",
+                  "    pm.expect(pm.response.json().publishedAt).to.be.a(\"string\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6. Search: published jobs needing java",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/jobs?status=PUBLISHED&skill=java&sort=publishedAt,desc"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Finds the job\", () => pm.expect(pm.response.json().content.map(j => j.id)).to.include(pm.collectionVariables.get(\"jobId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7. Search by text with a literal % (no wildcard)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/jobs?q=100%25"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Nothing matches\", () => pm.expect(pm.response.json().totalElements).to.eql(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "8. Sort by a hidden field → 400",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/jobs?sort=createdByUserId"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 400\", () => pm.response.to.have.status(400));",
+                  "pm.test(\"INVALID_PARAMETER\", () => pm.expect(pm.response.json().code).to.eql(\"INVALID_PARAMETER\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9. Delete a PUBLISHED job → 422 (close it instead)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/jobs/{{jobId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10. Another organization cannot see the job → 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/jobs/{{jobId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{otherAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));",
+                  "pm.test(\"Looks like it does not exist\", () => pm.expect(pm.response.json().code).to.eql(\"RESOURCE_NOT_FOUND\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11. Close the job (→ CLOSED, final)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/jobs/{{jobId}}/close"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"CLOSED\", () => pm.expect(pm.response.json().status).to.eql(\"CLOSED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "12. Re-publish a CLOSED job → 422",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/jobs/{{jobId}}/publish"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"Invalid transition\", () => pm.expect(pm.response.json().message).to.eql(\"A CLOSED job cannot become PUBLISHED\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "13. Delete the incomplete DRAFT → 204",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/jobs/{{incompleteJobId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "14. Create a job template",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/job-templates",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Backend (senior) {{runId}}\",\n  \"job\": {\n    \"title\": \"Senior Backend Engineer\",\n    \"description\": \"Design and run the services behind our hiring platform.\",\n    \"department\": \"Engineering\",\n    \"location\": \"Pune, India\",\n    \"workplaceType\": \"HYBRID\",\n    \"employmentType\": \"FULL_TIME\",\n    \"minExperienceYears\": 4,\n    \"maxExperienceYears\": 8,\n    \"requiredSkills\": [\"Java\", \" Spring   Boot \", \"java\"],\n    \"preferredSkills\": [\"Kubernetes\"]\n  }\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"templateId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "15. Same name, different case → 409",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/job-templates",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"BACKEND (SENIOR) {{runId}}\",\n  \"job\": {\"title\": \"X\", \"workplaceType\": \"ONSITE\", \"employmentType\": \"FULL_TIME\"}\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 409\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "16. Create a DRAFT job from the template",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/job-templates/{{templateId}}/jobs"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "pm.test(\"A pre-filled DRAFT\", () => {",
+                  "    pm.expect(pm.response.json().status).to.eql(\"DRAFT\");",
+                  "    pm.expect(pm.response.json().title).to.eql(\"Senior Backend Engineer\");",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "17. Delete the template (jobs created from it stay)",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/job-templates/{{templateId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ],
   "event": [
@@ -2491,6 +2900,18 @@
     },
     {
       "key": "otherEmail",
+      "value": ""
+    },
+    {
+      "key": "jobId",
+      "value": ""
+    },
+    {
+      "key": "incompleteJobId",
+      "value": ""
+    },
+    {
+      "key": "templateId",
       "value": ""
     }
   ]

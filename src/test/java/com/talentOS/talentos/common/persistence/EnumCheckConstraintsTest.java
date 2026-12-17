@@ -21,6 +21,10 @@ import org.springframework.test.context.ActiveProfiles;
 import com.talentOS.talentos.audit.entity.AuditAction;
 import com.talentOS.talentos.audit.entity.AuditOutcome;
 import com.talentOS.talentos.auth.entity.AccountTokenPurpose;
+import com.talentOS.talentos.job.entity.EmploymentType;
+import com.talentOS.talentos.job.entity.JobStatus;
+import com.talentOS.talentos.job.entity.SkillRequirement;
+import com.talentOS.talentos.job.entity.WorkplaceType;
 import com.talentOS.talentos.organization.entity.OrganizationStatus;
 import com.talentOS.talentos.support.TestcontainersConfiguration;
 import com.talentOS.talentos.user.entity.UserRole;
@@ -39,14 +43,24 @@ import com.talentOS.talentos.user.entity.UserStatus;
 @ActiveProfiles("test")
 class EnumCheckConstraintsTest {
 
-    /** Every CHECK constraint in the schema → the enum it must match. A new enum column must be added here. */
-    private static final Map<String, Class<? extends Enum<?>>> CONSTRAINTS = Map.of(
-            "organizations_status_check", OrganizationStatus.class,
-            "users_role_check", UserRole.class,
-            "users_status_check", UserStatus.class,
-            "account_tokens_purpose_check", AccountTokenPurpose.class,
-            "audit_logs_action_check", AuditAction.class,
-            "audit_logs_outcome_check", AuditOutcome.class);
+    /**
+     * Every enum CHECK constraint in the schema → the enum it must match. A new enum column must be added here.
+     * (Map.ofEntries, not Map.of: Map.of stops at 10 pairs.)
+     */
+    private static final Map<String, Class<? extends Enum<?>>> CONSTRAINTS = Map.ofEntries(
+            Map.entry("organizations_status_check", OrganizationStatus.class),
+            Map.entry("users_role_check", UserRole.class),
+            Map.entry("users_status_check", UserStatus.class),
+            Map.entry("account_tokens_purpose_check", AccountTokenPurpose.class),
+            Map.entry("audit_logs_action_check", AuditAction.class),
+            Map.entry("audit_logs_outcome_check", AuditOutcome.class),
+            Map.entry("jobs_status_check", JobStatus.class),
+            Map.entry("jobs_workplace_type_check", WorkplaceType.class),
+            Map.entry("jobs_employment_type_check", EmploymentType.class),
+            Map.entry("job_skills_requirement_check", SkillRequirement.class),
+            Map.entry("job_templates_workplace_type_check", WorkplaceType.class),
+            Map.entry("job_templates_employment_type_check", EmploymentType.class),
+            Map.entry("job_template_skills_requirement_check", SkillRequirement.class));
 
     private static final Pattern QUOTED = Pattern.compile("'([^']+)'");
 
@@ -69,9 +83,10 @@ class EnumCheckConstraintsTest {
     void everyCheckConstraintInTheSchemaIsCoveredHere() {
         List<String> all = jdbc.queryForList("""
                 select c.conname from pg_constraint c join pg_namespace n on n.oid = c.connamespace
-                where c.contype = 'c' and n.nspname = current_schema()
+                where c.contype = 'c' and n.nspname = current_schema() and c.conname not like 'ck\\_%'
                 """, String.class);
-        // (Test-only tables from db/test-migration have no CHECK constraints, so nothing to exclude.)
+        // Named ck_* constraints are business rules (e.g. ck_jobs_experience_range), not enum lists: see V2's header.
+        // (Test-only tables from db/test-migration have no CHECK constraints, so nothing else to exclude.)
 
         assertThat(CONSTRAINTS.keySet())
                 .as("a new enum column needs an entry in CONSTRAINTS")

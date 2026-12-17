@@ -59,6 +59,8 @@ class CrossTenantIsolationIntegrationTest {
     private String globexOrgId;
     private String globexAdminId;
     private String globexMemberId;
+    private String globexJobId;
+    private String globexTemplateId;
 
     @BeforeAll
     void createTwoTenants() throws Exception {
@@ -77,7 +79,17 @@ class CrossTenantIsolationIntegrationTest {
                                  "role": "RECRUITER", "password": "%s"}
                                 """.formatted(id, AuthTestClient.PASSWORD)))
                 .andReturn().getResponse().getContentAsString(), "$.id");
+        globexJobId = JsonPath.read(postJson(globexAdmin, "/api/v1/jobs", JOB), "$.id");
+        globexTemplateId = JsonPath.read(postJson(globexAdmin, "/api/v1/job-templates",
+                "{\"name\": \"Globex template\", \"job\": " + JOB + "}"), "$.id");
+        postJson(acmeAdmin, "/api/v1/jobs", JOB); // so Acme's lists are not trivially empty
+        postJson(acmeAdmin, "/api/v1/job-templates", "{\"name\": \"Acme template\", \"job\": " + JOB + "}");
     }
+
+    private static final String JOB = """
+            {"title": "Globex secret job", "description": "d", "workplaceType": "ONSITE", "employmentType": "FULL_TIME",
+             "requiredSkills": ["Java"]}
+            """;
 
     Stream<Arguments> endpointsTargetingAnotherTenantsResource() {
         String userUpdate = "{\"firstName\": \"Hacked\", \"lastName\": \"X\", \"role\": \"ORG_ADMIN\"}";
@@ -87,8 +99,21 @@ class CrossTenantIsolationIntegrationTest {
                 Arguments.of(HttpMethod.PUT, "/api/v1/users/" + globexMemberId, userUpdate),
                 Arguments.of(HttpMethod.POST, "/api/v1/users/" + globexMemberId + "/disable", null),
                 Arguments.of(HttpMethod.POST, "/api/v1/users/" + globexMemberId + "/enable", null),
-                Arguments.of(HttpMethod.GET, "/api/v1/users/" + globexAdminId, null)
-                // ---- add jobs, candidates, applications... here as those modules arrive ----
+                Arguments.of(HttpMethod.GET, "/api/v1/users/" + globexAdminId, null),
+                // ---- jobs ----
+                Arguments.of(HttpMethod.GET, "/api/v1/jobs/" + globexJobId, null),
+                Arguments.of(HttpMethod.PUT, "/api/v1/jobs/" + globexJobId, JOB),
+                Arguments.of(HttpMethod.POST, "/api/v1/jobs/" + globexJobId + "/publish", null),
+                Arguments.of(HttpMethod.POST, "/api/v1/jobs/" + globexJobId + "/unpublish", null),
+                Arguments.of(HttpMethod.POST, "/api/v1/jobs/" + globexJobId + "/close", null),
+                Arguments.of(HttpMethod.DELETE, "/api/v1/jobs/" + globexJobId, null),
+                // ---- job templates ----
+                Arguments.of(HttpMethod.GET, "/api/v1/job-templates/" + globexTemplateId, null),
+                Arguments.of(HttpMethod.PUT, "/api/v1/job-templates/" + globexTemplateId,
+                        "{\"name\": \"Hijacked\", \"job\": " + JOB + "}"),
+                Arguments.of(HttpMethod.POST, "/api/v1/job-templates/" + globexTemplateId + "/jobs", null),
+                Arguments.of(HttpMethod.DELETE, "/api/v1/job-templates/" + globexTemplateId, null)
+                // ---- add candidates, applications... here as those modules arrive ----
         );
     }
 
@@ -113,6 +138,14 @@ class CrossTenantIsolationIntegrationTest {
         List<String> auditTargets = JsonPath.read(list("/api/v1/audit-logs?size=200"), "$.content[*].targetId");
         assertThat(auditTargets).doesNotContain(globexOrgId, globexAdminId, globexMemberId);
 
+        List<String> jobOrgs = JsonPath.read(list("/api/v1/jobs?size=100"), "$.content[*].organizationId");
+        assertThat(jobOrgs).isNotEmpty().containsOnly(acmeOrgId);
+        List<String> jobsFoundBySearch = JsonPath.read(list("/api/v1/jobs?q=globex&size=100"), "$.content[*].organizationId");
+        assertThat(jobsFoundBySearch).as("search must not reach into Globex").containsOnly(acmeOrgId);
+
+        List<String> templateOrgs = JsonPath.read(list("/api/v1/job-templates?size=100"), "$.content[*].organizationId");
+        assertThat(templateOrgs).isNotEmpty().containsOnly(acmeOrgId);
+
         String currentOrg = JsonPath.read(list("/api/v1/organizations/current"), "$.id");
         assertThat(currentOrg).isEqualTo(acmeOrgId);
     }
@@ -129,6 +162,18 @@ class CrossTenantIsolationIntegrationTest {
         assertThat(JsonPath.<String>read(globexView, "$.firstName")).isEqualTo("G");
         assertThat(JsonPath.<String>read(globexView, "$.role")).isEqualTo("RECRUITER");
         assertThat(JsonPath.<String>read(globexView, "$.status")).isEqualTo("ACTIVE");
+
+        mockMvc.perform(post("/api/v1/jobs/" + globexJobId + "/close").header(HttpHeaders.AUTHORIZATION, acmeAdmin.bearer()));
+        mockMvc.perform(request(HttpMethod.DELETE, "/api/v1/jobs/" + globexJobId).header(HttpHeaders.AUTHORIZATION, acmeAdmin.bearer()));
+        String globexJob = list(globexAdmin, "/api/v1/jobs/" + globexJobId);
+        assertThat(JsonPath.<String>read(globexJob, "$.status")).isEqualTo("DRAFT");
+        assertThat(JsonPath.<String>read(globexJob, "$.title")).isEqualTo("Globex secret job");
+    }
+
+    private String postJson(Session session, String url, String json) throws Exception {
+        return mockMvc.perform(post(url).header(HttpHeaders.AUTHORIZATION, session.bearer())
+                        .contentType(MediaType.APPLICATION_JSON).content(json))
+                .andReturn().getResponse().getContentAsString();
     }
 
     private String me(Session session) throws Exception {

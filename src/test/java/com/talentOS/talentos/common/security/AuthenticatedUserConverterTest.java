@@ -26,7 +26,7 @@ class AuthenticatedUserConverterTest {
         AuthenticatedUserToken token = (AuthenticatedUserToken) converter.convert(jwt(userId.toString(), organizationId.toString(), "RECRUITER"));
 
         assertThat(token.getAuthorities()).extracting(GrantedAuthority::getAuthority)
-                .containsExactlyInAnyOrder("ROLE_RECRUITER", "USER_VIEW", "ORGANIZATION_VIEW");
+                .containsExactlyInAnyOrder("ROLE_RECRUITER", "USER_VIEW", "ORGANIZATION_VIEW", "JOB_VIEW", "JOB_MANAGE");
         AuthenticatedUser principal = token.getPrincipal();
         assertThat(principal.userId()).isEqualTo(userId);
         assertThat(principal.organizationId()).isEqualTo(organizationId);

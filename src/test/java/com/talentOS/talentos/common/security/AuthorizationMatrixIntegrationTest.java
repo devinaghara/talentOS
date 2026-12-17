@@ -61,6 +61,8 @@ class AuthorizationMatrixIntegrationTest {
     private final Map<UserRole, String> tokens = new EnumMap<>(UserRole.class);
     private String superAdminToken;
     private String targetUserId;
+    private String targetJobId;
+    private String targetTemplateId;
 
     @BeforeAll
     void createOneUserPerRole() throws Exception {
@@ -79,6 +81,8 @@ class AuthorizationMatrixIntegrationTest {
             tokens.put(role, auth.login(email, AuthTestClient.PASSWORD).accessToken());
         }
         targetUserId = JsonPath.read(createUser(adminToken, "target-" + id + "@matrix.com", UserRole.RECRUITER), "$.id");
+        targetJobId = JsonPath.read(post(adminToken, "/api/v1/jobs", JOB), "$.id");
+        targetTemplateId = JsonPath.read(post(adminToken, "/api/v1/job-templates", template()), "$.id");
         superAdminToken = accessTokenService.issue(UUID.randomUUID(), null, PlatformRole.SUPER_ADMIN.name()).value();
     }
 
@@ -101,7 +105,23 @@ class AuthorizationMatrixIntegrationTest {
                 new Endpoint(HttpMethod.GET, "/api/v1/audit-logs", () -> null, Permission.AUDIT_LOG_VIEW),
                 new Endpoint(HttpMethod.GET, "/api/v1/organizations", () -> null, Permission.PLATFORM_ORGANIZATION_MANAGE),
                 new Endpoint(HttpMethod.POST, "/api/v1/organizations",
-                        () -> "{\"name\": \"Platform " + AuthTestClient.unique() + "\"}", Permission.PLATFORM_ORGANIZATION_MANAGE));
+                        () -> "{\"name\": \"Platform " + AuthTestClient.unique() + "\"}", Permission.PLATFORM_ORGANIZATION_MANAGE),
+                // ---- jobs ----
+                new Endpoint(HttpMethod.GET, "/api/v1/jobs", () -> null, Permission.JOB_VIEW),
+                new Endpoint(HttpMethod.GET, "/api/v1/jobs/{job}", () -> null, Permission.JOB_VIEW),
+                new Endpoint(HttpMethod.POST, "/api/v1/jobs", () -> JOB, Permission.JOB_MANAGE),
+                new Endpoint(HttpMethod.PUT, "/api/v1/jobs/{job}", () -> JOB, Permission.JOB_MANAGE),
+                new Endpoint(HttpMethod.POST, "/api/v1/jobs/{job}/publish", () -> null, Permission.JOB_MANAGE),
+                new Endpoint(HttpMethod.POST, "/api/v1/jobs/{job}/unpublish", () -> null, Permission.JOB_MANAGE),
+                new Endpoint(HttpMethod.POST, "/api/v1/jobs/{job}/close", () -> null, Permission.JOB_MANAGE),
+                new Endpoint(HttpMethod.DELETE, "/api/v1/jobs/{job}", () -> null, Permission.JOB_MANAGE),
+                // ---- job templates ----
+                new Endpoint(HttpMethod.GET, "/api/v1/job-templates", () -> null, Permission.JOB_VIEW),
+                new Endpoint(HttpMethod.GET, "/api/v1/job-templates/{template}", () -> null, Permission.JOB_VIEW),
+                new Endpoint(HttpMethod.POST, "/api/v1/job-templates", AuthorizationMatrixIntegrationTest::template, Permission.JOB_MANAGE),
+                new Endpoint(HttpMethod.PUT, "/api/v1/job-templates/{template}", AuthorizationMatrixIntegrationTest::template, Permission.JOB_MANAGE),
+                new Endpoint(HttpMethod.POST, "/api/v1/job-templates/{template}/jobs", () -> null, Permission.JOB_MANAGE),
+                new Endpoint(HttpMethod.DELETE, "/api/v1/job-templates/{template}", () -> null, Permission.JOB_MANAGE));
 
         return endpoints.flatMap(endpoint -> Stream.concat(
                 Arrays.stream(UserRole.values()).map(role -> Arguments.of(role.name(), endpoint, role.permissions())),
@@ -115,7 +135,7 @@ class AuthorizationMatrixIntegrationTest {
         String token = role.equals(PlatformRole.SUPER_ADMIN.name()) ? superAdminToken : tokens.get(UserRole.valueOf(role));
         boolean shouldBeAllowed = rolePermissions.contains(endpoint.required());
 
-        MockHttpServletResponse response = mockMvc.perform(endpoint.toRequest(targetUserId)
+        MockHttpServletResponse response = mockMvc.perform(endpoint.toRequest(targetUserId, targetJobId, targetTemplateId)
                         .header(HttpHeaders.AUTHORIZATION, AuthTestClient.bearer(token)))
                 .andReturn().getResponse();
 
@@ -137,10 +157,27 @@ class AuthorizationMatrixIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
     }
 
+    private static final String JOB = """
+            {"title": "Matrix job", "description": "d", "workplaceType": "ONSITE", "employmentType": "FULL_TIME",
+             "requiredSkills": ["Java"]}
+            """;
+
+    /** Unique name per call: template names are unique per organization. */
+    private static String template() {
+        return "{\"name\": \"Template " + AuthTestClient.unique() + "\", \"job\": " + JOB + "}";
+    }
+
+    private String post(String token, String path, String json) throws Exception {
+        return mockMvc.perform(request(HttpMethod.POST, path).header(HttpHeaders.AUTHORIZATION, AuthTestClient.bearer(token))
+                        .contentType(MediaType.APPLICATION_JSON).content(json))
+                .andReturn().getResponse().getContentAsString();
+    }
+
     record Endpoint(HttpMethod method, String path, Supplier<String> body, Permission required) {
 
-        MockHttpServletRequestBuilder toRequest(String targetUserId) {
-            MockHttpServletRequestBuilder builder = request(method, path.replace("{target}", targetUserId));
+        MockHttpServletRequestBuilder toRequest(String targetUserId, String targetJobId, String targetTemplateId) {
+            MockHttpServletRequestBuilder builder = request(method, path.replace("{target}", targetUserId)
+                    .replace("{job}", targetJobId).replace("{template}", targetTemplateId));
             String json = body.get(); // fresh body per call (unique emails/names)
             return json == null ? builder : builder.contentType(MediaType.APPLICATION_JSON).content(json);
         }
