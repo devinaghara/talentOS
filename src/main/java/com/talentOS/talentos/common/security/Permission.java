@@ -5,7 +5,7 @@ package com.talentOS.talentos.common.security;
  * which roles hold a permission is decided in one place (the role enums), so changing
  * "who may do X" never touches a controller.
  *
- * <p>Only permissions that are actually enforced exist. APPLICATION_*, INTERVIEW_*,
+ * <p>Only permissions that are actually enforced exist. INTERVIEW_*,
  * ANALYTICS_VIEW and BILLING_MANAGE are added together with their modules.
  *
  * <p>Naming: RESOURCE_ACTION. VIEW = read; MANAGE = create/update/state changes.
@@ -32,6 +32,10 @@ public enum Permission {
     CANDIDATE_VIEW,
     /** Create, edit and delete candidates; upload and delete resumes. */
     CANDIDATE_MANAGE,
+    /** See applications, their pipeline stage and stage history, and per-job pipeline counts. */
+    APPLICATION_VIEW,
+    /** Create applications and move them through the pipeline (advance, reject, withdraw). */
+    APPLICATION_MANAGE,
 
     // ---- Platform permissions: across all tenants, never held by tenant roles --------------
 

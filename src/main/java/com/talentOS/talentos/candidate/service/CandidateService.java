@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
@@ -18,6 +19,7 @@ import com.talentOS.talentos.candidate.dto.CandidateSearchCriteria;
 import com.talentOS.talentos.candidate.entity.Candidate;
 import com.talentOS.talentos.candidate.entity.CandidateProfile;
 import com.talentOS.talentos.candidate.entity.CandidateResume;
+import com.talentOS.talentos.candidate.event.CandidateErasureEvent;
 import com.talentOS.talentos.candidate.mapper.CandidateMapper;
 import com.talentOS.talentos.candidate.repository.CandidateRepository;
 import com.talentOS.talentos.candidate.repository.CandidateResumeRepository;
@@ -44,13 +46,15 @@ public class CandidateService {
     private final CandidateResumeRepository resumeRepository;
     private final FileStorage fileStorage;
     private final AuditService auditService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public CandidateService(CandidateRepository candidateRepository, CandidateResumeRepository resumeRepository,
-                            FileStorage fileStorage, AuditService auditService) {
+                            FileStorage fileStorage, AuditService auditService, ApplicationEventPublisher eventPublisher) {
         this.candidateRepository = candidateRepository;
         this.resumeRepository = resumeRepository;
         this.fileStorage = fileStorage;
         this.auditService = auditService;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -87,12 +91,14 @@ public class CandidateService {
     }
 
     /**
-     * Erasure: the profile, every resume row and (after the commit) every resume file. The audit entry records
+     * Erasure: other modules' data about the person first (applications, via CandidateErasureEvent), then the
+     * profile, every resume row and (after the commit) every resume file. The audit entry records
      * THAT a candidate was deleted and by whom, never who it was: the log must not keep the personal data alive.
      */
     @Transactional
     public void delete(AuthenticatedUser actor, UUID candidateId) {
         Candidate candidate = findInOrganization(actor, candidateId);
+        eventPublisher.publishEvent(new CandidateErasureEvent(candidateId, actor.organizationId()));
         List<CandidateResume> resumes =
                 resumeRepository.findAllByCandidateIdAndOrganizationIdOrderByCreatedAtDesc(candidateId, actor.organizationId());
         resumeRepository.deleteAll(resumes);

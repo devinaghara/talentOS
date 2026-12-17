@@ -125,6 +125,15 @@ public class Candidate extends TenantScopedEntity {
                 List.copyOf(links));
     }
 
+    /** Cheap accessors for lists that show a name (profile() would load all four collections). */
+    public String getFirstName() {
+        return firstName;
+    }
+
+    public String getLastName() {
+        return lastName;
+    }
+
     public UUID getCreatedByUserId() {
         return createdByUserId;
     }

@@ -3116,6 +3116,443 @@
           ]
         }
       ]
+    },
+    {
+      "name": "9. Applications (M7.3)",
+      "description": "Run after folders 1-3 (needs accessToken and otherAccessToken).",
+      "item": [
+        {
+          "name": "1. A published job to apply to",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/jobs",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"title\": \"Pipeline demo {{runId}}\", \"description\": \"d\", \"workplaceType\": \"HYBRID\", \"employmentType\": \"FULL_TIME\", \"requiredSkills\": [\"Java\"]}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"appJobId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "2. Publish it",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/jobs/{{appJobId}}/publish"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "3. A candidate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/candidates",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"firstName\": \"Arjun\", \"lastName\": \"Mehta\", \"email\": \"arjun.{{runId}}@example.com\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"appCandidateId\", pm.response.json().id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "4. Apply → 201 APPLIED with the first history entry",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/applications",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"candidateId\": \"{{appCandidateId}}\", \"jobId\": \"{{appJobId}}\", \"note\": \"Sourced at a meetup\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "const d = pm.response.json();",
+                  "pm.test(\"APPLIED, one history row, names joined in\", () => {",
+                  "    pm.expect(d.application.stage).to.eql(\"APPLIED\");",
+                  "    pm.expect(d.application.candidateName).to.eql(\"Arjun Mehta\");",
+                  "    pm.expect(d.history).to.have.length(1);",
+                  "    pm.expect(d.history[0].fromStage).to.eql(null);",
+                  "});",
+                  "pm.collectionVariables.set(\"applicationId\", d.application.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "5. Apply again → 409 (one live application per candidate and job)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/applications",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"candidateId\": \"{{appCandidateId}}\", \"jobId\": \"{{appJobId}}\", \"note\": \"Sourced at a meetup\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 409\", () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "6. Skip ahead to OFFER → 422",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/applications/{{applicationId}}/advance",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"stage\": \"OFFER\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", () => pm.response.to.have.status(422));",
+                  "pm.test(\"Explains the allowed move\", () => pm.expect(pm.response.json().message).to.include(\"only advance to SCREENING\"));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "7. Advance to SCREENING → 200",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/applications/{{applicationId}}/advance",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"stage\": \"SCREENING\", \"note\": \"Strong CV\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"SCREENING, two history rows\", () => { const d = pm.response.json(); pm.expect(d.application.stage).to.eql(\"SCREENING\"); pm.expect(d.history).to.have.length(2); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "8. The same click again → 422 (stale request guard)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/applications/{{applicationId}}/advance",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"stage\": \"SCREENING\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 422\", () => pm.response.to.have.status(422));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "9. Search: this job, active only",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/applications?jobId={{appJobId}}&active=true"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Finds it\", () => pm.expect(pm.response.json().content.map(a => a.id)).to.include(pm.collectionVariables.get(\"applicationId\")));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "10. Pipeline counts for the job",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/jobs/{{appJobId}}/pipeline"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Every stage listed, one in SCREENING\", () => { const p = pm.response.json(); pm.expect(Object.keys(p.stages)).to.have.length(8); pm.expect(p.stages.SCREENING).to.eql(1); pm.expect(p.active).to.eql(1); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "11. Another organization cannot see it → 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/applications/{{applicationId}}",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{otherAccessToken}}",
+                  "type": "string"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "12. Withdraw (the candidate pulled out) → 200",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/applications/{{applicationId}}/withdraw",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"reason\": \"Accepted another offer\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"WITHDRAWN and inactive\", () => { const a = pm.response.json().application; pm.expect(a.stage).to.eql(\"WITHDRAWN\"); pm.expect(a.active).to.eql(false); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "13. Re-apply after withdrawing → 201",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/applications",
+            "body": {
+              "mode": "raw",
+              "raw": "{\"candidateId\": \"{{appCandidateId}}\", \"jobId\": \"{{appJobId}}\", \"note\": \"Sourced at a meetup\"}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 201\", () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set(\"secondApplicationId\", pm.response.json().application.id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "14. Close the job → open applications are auto-rejected",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/jobs/{{appJobId}}/close"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "15. The re-application is now REJECTED (reason: Job closed)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/applications/{{secondApplicationId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 200\", () => pm.response.to.have.status(200));",
+                  "pm.test(\"Auto-rejected\", () => { const d = pm.response.json(); pm.expect(d.application.stage).to.eql(\"REJECTED\"); pm.expect(d.history[d.history.length - 1].reason).to.eql(\"Job closed\"); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "16. Delete the candidate → their applications are erased too",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/candidates/{{appCandidateId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 204\", () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "17. Gone → 404",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/applications/{{secondApplicationId}}"
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test(\"Status 404\", () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
     }
   ],
   "event": [
@@ -3257,6 +3694,22 @@
     },
     {
       "key": "resumeId",
+      "value": ""
+    },
+    {
+      "key": "appJobId",
+      "value": ""
+    },
+    {
+      "key": "appCandidateId",
+      "value": ""
+    },
+    {
+      "key": "applicationId",
+      "value": ""
+    },
+    {
+      "key": "secondApplicationId",
       "value": ""
     }
   ]

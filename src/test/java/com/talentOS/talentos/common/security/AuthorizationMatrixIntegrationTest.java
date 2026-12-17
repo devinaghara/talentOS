@@ -70,6 +70,9 @@ class AuthorizationMatrixIntegrationTest {
     private String targetTemplateId;
     private String targetCandidateId;
     private String targetResumeId;
+    private String appJobId;
+    private String appCandidateId;
+    private String targetApplicationId;
 
     @BeforeAll
     void createOneUserPerRole() throws Exception {
@@ -94,6 +97,11 @@ class AuthorizationMatrixIntegrationTest {
         targetResumeId = JsonPath.read(mockMvc.perform(multipart("/api/v1/candidates/" + targetCandidateId + "/resumes")
                         .file(resumeFile()).header(HttpHeaders.AUTHORIZATION, AuthTestClient.bearer(adminToken)))
                 .andReturn().getResponse().getContentAsString(), "$.id");
+        // Applications get their own published job and candidate: the matrix closes/deletes {job} and {candidate}.
+        appJobId = JsonPath.read(post(adminToken, "/api/v1/jobs", JOB), "$.id");
+        post(adminToken, "/api/v1/jobs/" + appJobId + "/publish", "");
+        appCandidateId = JsonPath.read(post(adminToken, "/api/v1/candidates", candidate()), "$.id");
+        targetApplicationId = JsonPath.read(post(adminToken, "/api/v1/applications", application()), "$.application.id");
         superAdminToken = accessTokenService.issue(UUID.randomUUID(), null, PlatformRole.SUPER_ADMIN.name()).value();
     }
 
@@ -145,7 +153,16 @@ class AuthorizationMatrixIntegrationTest {
                 new Endpoint(HttpMethod.GET, "/api/v1/candidates/{candidate}/resumes/{resume}/content", () -> null, Permission.CANDIDATE_VIEW),
                 Endpoint.upload("/api/v1/candidates/{candidate}/resumes", Permission.CANDIDATE_MANAGE),
                 new Endpoint(HttpMethod.DELETE, "/api/v1/candidates/{candidate}/resumes/{resume}", () -> null, Permission.CANDIDATE_MANAGE),
-                new Endpoint(HttpMethod.DELETE, "/api/v1/candidates/{candidate}", () -> null, Permission.CANDIDATE_MANAGE));
+                new Endpoint(HttpMethod.DELETE, "/api/v1/candidates/{candidate}", () -> null, Permission.CANDIDATE_MANAGE),
+                // ---- applications (allowed calls may answer 409/422 once the pipeline has moved on) ----
+                new Endpoint(HttpMethod.GET, "/api/v1/applications", () -> null, Permission.APPLICATION_VIEW),
+                new Endpoint(HttpMethod.GET, "/api/v1/applications/{application}", () -> null, Permission.APPLICATION_VIEW),
+                new Endpoint(HttpMethod.POST, "/api/v1/applications", this::application, Permission.APPLICATION_MANAGE),
+                new Endpoint(HttpMethod.POST, "/api/v1/applications/{application}/advance",
+                        () -> "{\"stage\": \"SCREENING\"}", Permission.APPLICATION_MANAGE),
+                new Endpoint(HttpMethod.POST, "/api/v1/applications/{application}/reject", () -> null, Permission.APPLICATION_MANAGE),
+                new Endpoint(HttpMethod.POST, "/api/v1/applications/{application}/withdraw", () -> null, Permission.APPLICATION_MANAGE),
+                new Endpoint(HttpMethod.GET, "/api/v1/jobs/{appJob}/pipeline", () -> null, Permission.APPLICATION_VIEW));
 
         return endpoints.flatMap(endpoint -> Stream.concat(
                 Arrays.stream(UserRole.values()).map(role -> Arguments.of(role.name(), endpoint, role.permissions())),
@@ -161,7 +178,7 @@ class AuthorizationMatrixIntegrationTest {
 
         MockHttpServletResponse response = mockMvc.perform(endpoint.toRequest(Map.of("{target}", targetUserId,
                         "{job}", targetJobId, "{template}", targetTemplateId, "{candidate}", targetCandidateId,
-                        "{resume}", targetResumeId))
+                        "{resume}", targetResumeId, "{appJob}", appJobId, "{application}", targetApplicationId))
                         .header(HttpHeaders.AUTHORIZATION, AuthTestClient.bearer(token)))
                 .andReturn().getResponse();
 
@@ -187,6 +204,10 @@ class AuthorizationMatrixIntegrationTest {
             {"title": "Matrix job", "description": "d", "workplaceType": "ONSITE", "employmentType": "FULL_TIME",
              "requiredSkills": ["Java"]}
             """;
+
+    private String application() {
+        return "{\"candidateId\": \"%s\", \"jobId\": \"%s\"}".formatted(appCandidateId, appJobId);
+    }
 
     /** Unique email per call: candidate emails are unique per organization. */
     private static String candidate() {

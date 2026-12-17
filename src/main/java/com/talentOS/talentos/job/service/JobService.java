@@ -4,11 +4,15 @@ import java.time.Clock;
 import java.util.Set;
 import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.talentOS.talentos.common.exception.BusinessRuleException;
 import com.talentOS.talentos.common.exception.ResourceNotFoundException;
+import com.talentOS.talentos.common.persistence.ConstraintViolations;
 import com.talentOS.talentos.common.persistence.SortWhitelist;
 import com.talentOS.talentos.common.response.PageResponse;
 import com.talentOS.talentos.common.security.AuthenticatedUser;
@@ -17,6 +21,7 @@ import com.talentOS.talentos.job.dto.JobResponse;
 import com.talentOS.talentos.job.dto.JobSearchCriteria;
 import com.talentOS.talentos.job.entity.Job;
 import com.talentOS.talentos.job.entity.JobDetails;
+import com.talentOS.talentos.job.event.JobClosedEvent;
 import com.talentOS.talentos.job.mapper.JobMapper;
 import com.talentOS.talentos.job.repository.JobRepository;
 import com.talentOS.talentos.job.repository.JobSpecifications;
@@ -34,12 +39,17 @@ public class JobService {
     static final Set<String> SORTABLE_FIELDS =
             Set.of("title", "status", "employmentType", "workplaceType", "createdAt", "updatedAt", "publishedAt");
 
+    /** Applications reference jobs through this foreign key (no cascade): a job with applications cannot vanish. */
+    private static final String APPLICATIONS_FK = "fk_applications_job";
+
     private final JobRepository jobRepository;
     private final Clock clock;
+    private final ApplicationEventPublisher eventPublisher;
 
-    public JobService(JobRepository jobRepository, Clock clock) {
+    public JobService(JobRepository jobRepository, Clock clock, ApplicationEventPublisher eventPublisher) {
         this.jobRepository = jobRepository;
         this.clock = clock;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional
@@ -90,7 +100,10 @@ public class JobService {
     public JobResponse close(AuthenticatedUser actor, UUID jobId) {
         Job job = findInOrganization(actor, jobId);
         job.close(clock.instant());
-        return flushed(job);
+        JobResponse response = flushed(job);
+        // Same transaction: open applications are auto-rejected now, or the close does not happen at all.
+        eventPublisher.publishEvent(new JobClosedEvent(job.getId(), actor.organizationId(), actor.userId()));
+        return response;
     }
 
     @Transactional
@@ -98,6 +111,15 @@ public class JobService {
         Job job = findInOrganization(actor, jobId);
         job.requireDeletable();
         jobRepository.delete(job);
+        try {
+            jobRepository.flush();
+        } catch (DataIntegrityViolationException ex) {
+            // A draft that was published once (then unpublished) may already have applications.
+            if (ConstraintViolations.isViolationOf(ex, APPLICATIONS_FK)) {
+                throw new BusinessRuleException("This job has applications; close it instead of deleting it");
+            }
+            throw ex;
+        }
     }
 
     // ---- helpers --------------------------------------------------------------------------

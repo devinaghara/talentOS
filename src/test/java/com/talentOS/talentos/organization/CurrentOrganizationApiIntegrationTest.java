@@ -87,11 +87,11 @@ class CurrentOrganizationApiIntegrationTest {
     void meListsTheCallersEffectivePermissions() throws Exception {
         mockMvc.perform(get("/api/v1/auth/me").header(HttpHeaders.AUTHORIZATION, admin.bearer()))
                 .andExpect(jsonPath("$.permissions", contains("USER_VIEW", "USER_MANAGE", "ORGANIZATION_VIEW", "ORGANIZATION_MANAGE", "AUDIT_LOG_VIEW",
-                        "JOB_VIEW", "JOB_MANAGE", "CANDIDATE_VIEW", "CANDIDATE_MANAGE")));
+                        "JOB_VIEW", "JOB_MANAGE", "CANDIDATE_VIEW", "CANDIDATE_MANAGE", "APPLICATION_VIEW", "APPLICATION_MANAGE")));
 
         mockMvc.perform(get("/api/v1/auth/me").header(HttpHeaders.AUTHORIZATION, recruiter.bearer()))
                 .andExpect(jsonPath("$.permissions", contains("USER_VIEW", "ORGANIZATION_VIEW", "JOB_VIEW", "JOB_MANAGE",
-                        "CANDIDATE_VIEW", "CANDIDATE_MANAGE")));
+                        "CANDIDATE_VIEW", "CANDIDATE_MANAGE", "APPLICATION_VIEW", "APPLICATION_MANAGE")));
     }
 
     @Test
